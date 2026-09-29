@@ -1299,6 +1299,22 @@ function buildCharacter(read, picks) {
     ? { level: specLevel, target: TIER1_SPEC_TARGET }
     : null;
 
+  // 서폿의 기본 공격력을 숫자로 박아 둔다.
+  //
+  // 비어 있으면 계산이 '내 기본 공격력'을 그때그때 읽어, 내 무공을 올리면
+  // 서폿 버프도 같이 오른다 — 서폿 공증이 해야 할 희석이 상쇄된다. 새 캐릭터를
+  // 불러온 자리가 그 값을 아는 마지막 지점이므로 여기서 굳힌다.
+  if (next.convenience?.support?.on && !(readNumber(next.convenience.support.baseAttackPower) > 0)) {
+    const frozen = Math.round(calculateMetrics(next).baseAttack);
+    if (frozen > 0) {
+      next.convenience = {
+        ...next.convenience,
+        support: { ...next.convenience.support, baseAttackPower: frozen },
+      };
+      changed.push(`서폿 기본 공격력 ${frozen.toLocaleString("ko-KR")}`);
+    }
+  }
+
   return { next, changed, statLines, specNudge, stale: staleStats(statLines) };
 }
 

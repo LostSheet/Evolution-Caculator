@@ -10,6 +10,7 @@
     DAMAGE_MIX_KEYS, DAMAGE_MIX_LABELS, getManaShareRatio, getManaCooldownShareRatio,
     FORMULA_VARIABLES, getFormulaStage, evaluateFormula, buildFormulaVariables, calculateMetrics,
     assembleAttack, baseAttackPower, RANCH_GRADES, resolveRanchMainStat, ranchResidual, outsideMainStat, JEWEL_MAX_LEVEL, jewelCooldown,
+    SUPPORT_BUFF_BY_LEVEL, supportAttackPower,
     AVATAR_SLOTS, AVATAR_GRADES, avatarTotal,
   } from "../core/metrics.js";
   import { makeId, formatNumber, formatInteger, formatSignedPercent, clamp, readNumber } from "../core/util.js";
@@ -47,6 +48,52 @@
   // 조립한 값으로 잰다 — 아바타·목장·카르마가 곱해진 뒤라야 게임 값과 맞는다.
   const attack = $derived(assembleAttack(app.character));
   const attackPower = $derived(baseAttackPower(attack));
+  // 게임이 '기본 공격력'이라 부르는 값.
+  //
+  // baseAttackPower는 √(힘민지 × 무공 ÷ 6)까지만 낸다 — 그 뒤에 완갑의 평면과
+  // 보석·스톤 배수가 한 단계 더 붙어야 게임 화면의 숫자가 된다. 그 단계를 안
+  // 보여 주고 √ 값을 '기본'이라 적고 있었더니, 게임과 8% 어긋난 숫자를 같은
+  // 이름으로 내놓는 꼴이 됐다.
+  const baseScalePercent = $derived(Math.max(0, readNumber(app.character.attack.baseScalePercent)));
+  const attackBaseFlat = $derived(Math.max(0, readNumber(app.character.attack.baseFlat)));
+  const basePower = $derived(
+    attackPower > 0 ? (attackPower + attackBaseFlat) * (1 + baseScalePercent / 100) : 0,
+  );
+  // 불러오기가 받아 둔 게임의 값. 맞춰 보라고 나란히 세운다.
+  const reportedBase = $derived(Math.max(0, readNumber(app.character.attack.baseAttackPower)));
+
+  // 서포터가 얹어 주는 공격력. 탐색 규칙이 아니라 캐릭터 전제라 공격력 밑에 둔다.
+  // 기본 공격력을 안 적으면 내 것을 쓴다 — 레이드는 대개 비슷한 스펙끼리 간다.
+  const SUPPORT_LEVELS = Object.entries(SUPPORT_BUFF_BY_LEVEL)
+    .map(([level, share]) => ({ value: Number(level), label: `${level}Lv`, hint: `${share}%` }));
+  const sup = $derived(app.character.convenience.support ?? {});
+  // 미리보기는 딜 사슬이 실제로 쓰는 기본 공격력에서 낸다. 위 카드의
+  // basePower(게임 표기와 맞춘 값)와는 다를 수 있다 — 사슬은 팔찌 힘민지와
+  // 아크 그리드 무기 공격력을 더 얹기 때문이다. 화면에 적는 +N이 실제로
+  // 실리는 값과 달라지면 안 되므로 여기서는 사슬 쪽을 따른다.
+  const chainBase = $derived(calculateMetrics(app.character).baseAttack);
+  const supportGain = $derived(supportAttackPower(sup, chainBase));
+  /**
+   * 서폿의 기본 공격력은 반드시 숫자로 박아 둔다.
+   *
+   * 비워 두면 계산이 '내 기본 공격력'을 그때그때 읽는데, 그러면 내 무공을
+   * 올릴 때 서폿 버프도 같이 올라간다. 서폿 공증은 괄호 안에 평면으로 들어가
+   * 무공·힘민지의 몫을 희석해야 하는데, 그 희석이 정확히 상쇄된다.
+   *
+   * 실측(무공 평면 +20,000): 서폿 없음 +0.0715% · 비워 둠 +0.0715%(희석 0) ·
+   * 숫자로 박음 +0.0546%. 가운데가 틀린 값이다.
+   *
+   * 그래서 켤 때 지금 값을 스냅샷으로 넣는다. 서폿은 남이므로 내 장비를
+   * 바꿔도 따라 움직이면 안 된다 — 다른 서폿과 가면 사람이 직접 고친다.
+   */
+  function setSupport(patch) {
+    const next = { ...app.character.convenience.support, ...patch };
+    if (next.on && !(readNumber(next.baseAttackPower) > 0)) {
+      next.baseAttackPower = Math.round(chainBase);
+    }
+    app.character.convenience.support = next;
+    persist();
+  }
   const awakeningKarmaPercent = $derived(
     Math.max(0, readNumber(app.character.convenience.awakeningKarmaLevel)) * ARC_PASSIVE_CONSTANTS.awakeningKarmaWeaponPerLevel,
   );
@@ -320,7 +367,7 @@
         <summary>
           <h2>공격력</h2>
           {#if attackPower > 0}
-            <span class="fold-note">기본 {formatInteger(attackPower)}</span>
+            <span class="fold-note">기본 {formatInteger(basePower)}</span>
           {:else}
             <span class="fold-note">비어 있음</span>
           {/if}
@@ -349,7 +396,33 @@
                   <b>{formatInteger(attack.mainStat)}</b>
                 </dd>
               </div>
+              <!-- 여기서 끝내면 게임 화면의 숫자가 안 나온다. √까지가 순수
+                   공격력이고, 완갑 평면과 보석·스톤 배수가 한 단계 더 붙는다. -->
+              <div>
+                <dt>순수 공격력</dt>
+                <dd>
+                  <em>√({formatInteger(attack.mainStat)} × {formatInteger(attack.weaponAttack)} ÷ 6)</em>
+                  <b>{formatInteger(attackPower)}</b>
+                </dd>
+              </div>
+              <div>
+                <dt>기본 공격력</dt>
+                <dd>
+                  {formatInteger(attackPower)}{#if attackBaseFlat > 0} + 완갑 {formatInteger(attackBaseFlat)}{/if}
+                  <em>× (1 + 보석 · 스톤 {formatNumber(baseScalePercent)}%)</em>
+                  <b>{formatInteger(basePower)}</b>
+                </dd>
+              </div>
             </dl>
+            {#if reportedBase > 0}
+              <!-- 게임이 스스로 밝힌 값과 나란히 둔다. 어긋나면 부품 어딘가가
+                   빠진 것이므로, 조용히 지나가지 않고 차이를 적는다. -->
+              {@const gap = Math.round(basePower) - Math.round(reportedBase)}
+              <p class="attack-check" class:off={Math.abs(gap) > 1}>
+                게임이 말한 기본 공격력 <b>{formatInteger(reportedBase)}</b>
+                {#if Math.abs(gap) <= 1}· 일치{:else}· <b>{gap > 0 ? "+" : ""}{formatInteger(gap)}</b> 어긋남{/if}
+              </p>
+            {/if}
           {:else}
             <div class="fields">
               <div class="field">
@@ -375,6 +448,44 @@
               기준값이 없어 {droppedFlat.map(item => `${item.label} +${formatInteger(item.amount)}`).join(", ")} 을(를) 못 셌습니다.
             </p>
           {/if}
+        </div>
+      </details>
+
+      <!-- 서포터 공증.
+           퍼센트가 아니라 평면으로 최종 공격력 괄호 안에 더해진다. 그래서
+           무공·힘민지의 몫을 희석한다 — 서폿을 켜면 공격력 옵션의 값어치가
+           내려가고 치명·추피 쪽이 올라간다. 그 뒤집힘이 이 칸의 요점이다.
+           탐색 설정에 있었는데, 이건 규칙이 아니라 캐릭터 전제라 여기가 맞다. -->
+      <details class="card card-fold" open={isOpen("support")} ontoggle={e => setFold("support", e.currentTarget.open)}>
+        <summary>
+          <h2>서포터 공증</h2>
+          <span class="fold-note">
+            {sup.on ? `공격력 +${formatInteger(Math.round(supportGain))}` : "없음"}
+          </span>
+        </summary>
+        <div class="card-body">
+          <div class="sup">
+            <button type="button" class="pick-chip" class:on={sup.on} aria-pressed={sup.on}
+                    onclick={() => setSupport({ on: !sup.on })}>
+              {sup.on ? "받는 중" : "없음"}
+            </button>
+            {#if sup.on}
+              <label>기본 공격력
+                <input type="number" min="0" step="1000" placeholder={formatInteger(Math.round(chainBase))}
+                       value={sup.baseAttackPower || ""}
+                       oninput={e => setSupport({ baseAttackPower: readNumber(e.currentTarget.value) })} />
+              </label>
+              <label>버프 스킬
+                <Select options={SUPPORT_LEVELS} value={sup.skillLevel}
+                        onchange={v => setSupport({ skillLevel: v })} />
+              </label>
+              <label>아군 공격력 강화 효과 증가
+                <input type="number" min="0" max="200" step="1" value={sup.attackBoostPercent}
+                       oninput={e => setSupport({ attackBoostPercent: readNumber(e.currentTarget.value) })} />%
+              </label>
+              <span class="sup-out">공격력 <b>+{formatInteger(Math.round(supportGain))}</b></span>
+            {/if}
+          </div>
         </div>
       </details>
 

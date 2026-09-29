@@ -3776,6 +3776,16 @@ td.base .c-levels li { color: var(--txt); }
 }
 .attack-parts dd em { font-family: var(--sans); font-style: normal; font-size: 12px; color: var(--txt-3); }
 .attack-parts dd b { margin-left: auto; font-weight: 600; color: var(--cool); }
+/* 게임이 밝힌 값과의 대조. 맞으면 조용히, 어긋나면 눈에 띄게. */
+.attack-check {
+  margin: 8px 6px 0;
+  font-size: 12px;
+  color: var(--txt-3);
+  font-variant-numeric: tabular-nums;
+}
+.attack-check b { font-weight: 600; color: var(--txt-2); }
+.attack-check.off { color: var(--warn, #d98b4a); }
+.attack-check.off b { color: inherit; }
 
 /* 탐색 대상 — 노드판과 각인 목록이 왼쪽, 범위·하한이 오른쪽 레일.
    모달일 때는 1000px 안이었지만 이제 페이지라 폭이 넉넉하다. */
