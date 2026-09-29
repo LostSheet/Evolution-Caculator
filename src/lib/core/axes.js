@@ -7,9 +7,12 @@ import { formatNumber, formatInteger } from "./util.js";
 
 const percent = value => `${Math.round(value * 10) / 10}%`;
 
+// relative — 지수 축이라 원값(4,605 같은)이 아무 말도 안 한다. 곡선은 표와
+// 같은 말을 하도록 '내 세팅 대비 %'로 그린다. 쿨감·치적처럼 이미 퍼센트인
+// 축은 그 자체로 읽히므로 원값 그대로 둔다.
 export const CHART_AXES = [
-  { key: "damageIndex", label: "한 방 딜", tick: formatInteger },
-  { key: "dpsIndex", label: "DPS", tick: formatInteger },
+  { key: "damageIndex", label: "한 방 딜", tick: formatInteger, relative: true },
+  { key: "dpsIndex", label: "DPS", tick: formatInteger, relative: true },
   { key: "cooldownReduction", label: "쿨타임 감소", tick: percent },
   { key: "critRateRaw", label: "치명타 적중률", tick: percent },
   { key: "critDamage", label: "치명타 피해", tick: percent },
