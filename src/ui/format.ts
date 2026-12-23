@@ -1,0 +1,30 @@
+const MINUS = '\u2212';
+
+/** 기준 대비 증감. "+1.2%" · "−1.2%" · "0.0%" */
+export function signed(value: number, digits = 1): string {
+  const rounded = Number(value.toFixed(digits));
+  if (!Number.isFinite(rounded) || rounded === 0) return `${(0).toFixed(digits)}%`;
+  return `${rounded > 0 ? '+' : MINUS}${Math.abs(rounded).toFixed(digits)}%`;
+}
+
+/** 그냥 퍼센트. 음수에도 진짜 빼기 기호를 쓴다. */
+export function percent(value: number, digits = 1): string {
+  const rounded = Number(value.toFixed(digits));
+  const body = `${Math.abs(rounded).toFixed(digits)}%`;
+  return rounded < 0 ? `${MINUS}${body}` : body;
+}
+
+export function comma(value: number): string {
+  return Math.round(value).toLocaleString('ko-KR');
+}
+
+/** 이득 · 손해 · 0을 가르는 클래스 이름. */
+export function tone(value: number, digits = 1): 'pos' | 'neg' | 'zero' {
+  const rounded = Number(value.toFixed(digits));
+  return rounded > 0 ? 'pos' : rounded < 0 ? 'neg' : 'zero';
+}
+
+/** 기준 대비 % — (값 / 기준 − 1) × 100. */
+export function relative(value: number, base: number): number {
+  return base > 0 ? (value / base - 1) * 100 : 0;
+}

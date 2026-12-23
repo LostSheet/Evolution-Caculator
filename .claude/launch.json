@@ -2,11 +2,9 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "ark-passive-simulator",
+      "name": "dev",
       "runtimeExecutable": "C:\\Program Files\\nodejs\\node.exe",
-      "runtimeArgs": [
-        "node_modules/vite/bin/vite.js"
-      ],
+      "runtimeArgs": ["node_modules/vite/bin/vite.js"],
       "port": 5173,
       "autoPort": true
     }

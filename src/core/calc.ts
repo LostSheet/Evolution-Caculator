@@ -1,0 +1,248 @@
+// 후보 하나의 평가 — SPEC.md 5.3. 탐색의 안쪽 루프와 화면이 같은 core()를 쓴다.
+import {
+  BASE_CRIT_DAMAGE,
+  CDR_PER_SWIFT,
+  CRIT_PER_STAT,
+  DEALT_PER_PROW,
+  PET_STAT,
+  SPEED_CAP,
+  SPEED_PER_SWIFT,
+  STAT_PER_POINT,
+} from './constants';
+import { ENGRAVING_BY_ID, engravingValue } from './engravings';
+import type { Candidate, Metrics, Pick, Points, Preset, Stat } from './types';
+
+/** 각인들(또는 고정 줄들)이 대상별로 얹는 몫. dealt만 곱이고 나머지는 합이다. */
+export interface Sums {
+  dealt: number;
+  critRate: number;
+  critDamage: number;
+  critHit: number;
+  atkSpeed: number;
+  moveSpeed: number;
+  bothSpeed: number;
+  attackPower: number;
+  cooldown: number;
+  raid: number;
+}
+
+interface SpeedRow {
+  fromAtk: boolean;
+  ratio: number;
+  /** 0 치명타 적중률 · 1 치명타 피해 · 2 주는 피해 */
+  target: 0 | 1 | 2;
+}
+
+interface LinkedRow {
+  bonus: number;
+  /** 일부 스킬이면 효과를 걷어낸 몫, 전체면 1. */
+  weight: number;
+  /** 특화 연동의 기준 특화. 치적 연동에는 안 쓴다. */
+  atSpec: number;
+}
+
+export interface Compiled {
+  fixed: Sums;
+  speedRows: SpeedRow[];
+  critRows: LinkedRow[];
+  specRows: LinkedRow[];
+}
+
+export function emptySums(): Sums {
+  return {
+    dealt: 1,
+    critRate: 0,
+    critDamage: 0,
+    critHit: 0,
+    atkSpeed: 0,
+    moveSpeed: 0,
+    bothSpeed: 0,
+    attackPower: 0,
+    cooldown: 0,
+    raid: 0,
+  };
+}
+
+export function emptyMetrics(): Metrics {
+  return {
+    crit: 0,
+    spec: 0,
+    swift: 0,
+    prow: 0,
+    critRate: 0,
+    critDamage: 0,
+    atk: 0,
+    move: 0,
+    critFactor: 0,
+    dealt: 0,
+    attack: 0,
+    linked: 0,
+    hit: 0,
+    cdRemain: 0,
+    dps: 0,
+    cooldown: 0,
+  };
+}
+
+const num = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+
+/**
+ * 딜 비중에서 그 줄의 효과를 걷어낸 몫.
+ *
+ * 사용자는 "지금 게임에서 그 스킬이 딜의 몇 %"를 적는다. 그 값에는 이미 보너스가
+ * 실려 있으므로, 잰 때의 보너스 b0로 나눠 본래 몫으로 되돌린다.
+ */
+function shareWeight(sharePercent: number, b0: number): number {
+  const s = clamp(num(sharePercent), 0, 100) / 100;
+  const stripped = s / (1 + b0);
+  const total = 1 - s + stripped;
+  return total > 0 ? stripped / total : 0;
+}
+
+/** 프리셋의 효과 줄을 계산하기 좋은 꼴로 편다. 끈 줄은 버린다. */
+export function compile(preset: Preset): Compiled {
+  const fixed = emptySums();
+  const speedRows: SpeedRow[] = [];
+  const critRows: LinkedRow[] = [];
+  const specRows: LinkedRow[] = [];
+
+  for (const row of preset.rows) {
+    if (!row.on) continue;
+    if (row.kind === 'fixed') {
+      fixed[row.target] += num(row.value);
+    } else if (row.kind === 'speed') {
+      speedRows.push({
+        fromAtk: row.source === 'atkSpeed',
+        ratio: num(row.ratio),
+        target: row.target === 'critRate' ? 0 : row.target === 'critDamage' ? 1 : 2,
+      });
+    } else if (row.kind === 'crit') {
+      const bonus = num(row.bonus);
+      const b0 = (bonus * clamp(num(row.atCrit), 0, 100)) / 100 / 100;
+      critRows.push({ bonus, weight: row.share == null ? 1 : shareWeight(row.share, b0), atSpec: 0 });
+    } else {
+      const bonus = num(row.bonus);
+      const atSpec = num(row.atSpec);
+      // 기준 특화가 0이면 나눌 수 없다. 그 줄은 없는 것으로 친다.
+      if (!(atSpec > 0)) continue;
+      specRows.push({ bonus, weight: row.share == null ? 1 : shareWeight(row.share, bonus / 100), atSpec });
+    }
+  }
+  return { fixed, speedRows, critRows, specRows };
+}
+
+/** 낀 각인들의 몫. */
+export function bundle(picks: readonly Pick[]): Sums {
+  const sums = emptySums();
+  for (const pick of picks) {
+    const item = ENGRAVING_BY_ID.get(pick.id);
+    if (!item) continue;
+    for (const effect of item.effects) {
+      const value = engravingValue(effect, pick.book, pick.slotLevel);
+      if (effect.target === 'dealt') sums.dealt *= 1 + value / 100;
+      else sums[effect.target] += value;
+    }
+  }
+  return sums;
+}
+
+export function statValue(preset: Preset, points: Points, pet: Stat | 'none', key: Stat): number {
+  return num(preset.base[key]) + STAT_PER_POINT * points[key] + (pet === key ? PET_STAT : 0);
+}
+
+/**
+ * 계산의 몸통. 탐색이 수십만 번 부르므로 결과를 out에 써 넣고 아무것도 새로 만들지 않는다.
+ */
+export function core(
+  rows: Compiled,
+  engr: Sums,
+  crit: number,
+  spec: number,
+  swift: number,
+  prow: number,
+  out: Metrics,
+): void {
+  const fixed = rows.fixed;
+
+  // 속도. 화면에는 상한 전 값을, 재료로는 상한 뒤 값을 쓴다.
+  const shared = swift * SPEED_PER_SWIFT + fixed.bothSpeed + engr.bothSpeed;
+  const atk = shared + fixed.atkSpeed + engr.atkSpeed;
+  const move = shared + fixed.moveSpeed + engr.moveSpeed;
+  const atkCapped = clamp(atk, 0, SPEED_CAP);
+  const moveCapped = clamp(move, 0, SPEED_CAP);
+
+  let critRate = crit * CRIT_PER_STAT + fixed.critRate + engr.critRate;
+  let critDamage = BASE_CRIT_DAMAGE + fixed.critDamage + engr.critDamage;
+  let dealt = engr.dealt;
+
+  const speedRows = rows.speedRows;
+  for (let i = 0; i < speedRows.length; i += 1) {
+    const row = speedRows[i];
+    const value = ((row.fromAtk ? atkCapped : moveCapped) * row.ratio) / 100;
+    if (row.target === 0) critRate += value;
+    else if (row.target === 1) critDamage += value;
+    else dealt *= 1 + value / 100;
+  }
+
+  // 치명 기댓값 — 다중 치명타까지. 치명타 시 피해 k는 치적 100%까지만 붙는다.
+  const rate = Math.max(critRate, 0);
+  const c = rate / 100;
+  const m = Math.max(critDamage, 100) / 100;
+  const h = Math.min(c, 1);
+  const k = 1 + (fixed.critHit + engr.critHit) / 100;
+  const critFactor = 1 - h + h * m * k + Math.max(c - 1, 0) * (m - 1);
+
+  dealt *= 1 + (prow * DEALT_PER_PROW) / 100;
+  dealt *= 1 + (moveCapped * (fixed.raid + engr.raid)) / 10000;
+
+  let linked = 1;
+  const critRows = rows.critRows;
+  if (critRows.length > 0) {
+    const reach = Math.min(rate, 100) / 100;
+    for (let i = 0; i < critRows.length; i += 1) {
+      const row = critRows[i];
+      linked *= 1 + (row.weight * row.bonus * reach) / 100;
+    }
+  }
+  const specRows = rows.specRows;
+  for (let i = 0; i < specRows.length; i += 1) {
+    const row = specRows[i];
+    linked *= 1 + (row.weight * row.bonus * spec) / row.atSpec / 100;
+  }
+
+  const attack = 1 + (fixed.attackPower + engr.attackPower) / 100;
+  const hit = critFactor * dealt * attack * linked;
+  const cdRemain = (1 - (swift * CDR_PER_SWIFT) / 100) * (1 - (fixed.cooldown + engr.cooldown) / 100);
+
+  out.crit = crit;
+  out.spec = spec;
+  out.swift = swift;
+  out.prow = prow;
+  out.critRate = critRate;
+  out.critDamage = critDamage;
+  out.atk = atk;
+  out.move = move;
+  out.critFactor = critFactor;
+  out.dealt = dealt;
+  out.attack = attack;
+  out.linked = linked;
+  out.hit = hit;
+  out.cdRemain = cdRemain;
+  out.dps = cdRemain > 0 ? hit / cdRemain : 0;
+  out.cooldown = (1 - cdRemain) * 100;
+}
+
+export function evaluate(preset: Preset, cand: Candidate, compiled: Compiled = compile(preset)): Metrics {
+  const out = emptyMetrics();
+  core(
+    compiled,
+    bundle(cand.picks),
+    statValue(preset, cand.points, cand.pet, 'crit'),
+    statValue(preset, cand.points, cand.pet, 'spec'),
+    statValue(preset, cand.points, cand.pet, 'swift'),
+    statValue(preset, cand.points, cand.pet, 'prow'),
+    out,
+  );
+  return out;
+}

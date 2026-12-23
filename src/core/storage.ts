@@ -1,0 +1,192 @@
+// 프리셋 저장 — SPEC.md 3장. 브라우저 localStorage 한 칸에 전부 든다.
+import { BOOK_MAX, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS } from './constants';
+import { ENGRAVING_BY_ID } from './engravings';
+import type { Current, Owned, Preset, Row, Slots, Stat } from './types';
+
+const KEY = 'arkcalc.v3';
+const BROKEN_KEY = 'arkcalc.v3.broken';
+
+export type Theme = 'dark' | 'light';
+
+export interface Store {
+  version: 1;
+  activeId: string;
+  theme: Theme;
+  presets: Preset[];
+}
+
+export function newId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function defaultPreset(name: string): Preset {
+  return {
+    id: newId(),
+    name,
+    base: { crit: 76, spec: 76, swift: 76, prow: 76 },
+    range: { crit: [0, POINT_MAX], spec: [0, 0], swift: [0, POINT_MAX], prow: [0, POINT_MAX] },
+    pet: 'auto',
+    direction: 'none',
+    rows: [],
+    slots: [0, 0, 0, 0, 0],
+    engravings: [],
+    cond: { critMin: null, atkMin: null, moveMin: null },
+    current: null,
+  };
+}
+
+/** 겹치지 않는 이름. `새 프리셋`, `새 프리셋 2`, … */
+export function uniqueName(base: string, presets: readonly Preset[]): string {
+  const taken = new Set(presets.map((preset) => preset.name));
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n += 1) {
+    const name = `${base} ${n}`;
+    if (!taken.has(name)) return name;
+  }
+}
+
+export function clonePreset(source: Preset, name: string): Preset {
+  const copy = JSON.parse(JSON.stringify(source)) as Preset;
+  copy.id = newId();
+  copy.name = name;
+  copy.rows = copy.rows.map((row) => ({ ...row, id: newId() }));
+  return copy;
+}
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
+const finite = (value: unknown, fallback: number): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+const int = (value: unknown, low: number, high: number, fallback: number): number =>
+  Math.min(high, Math.max(low, Math.round(finite(value, fallback))));
+const nullable = (value: unknown): number | null =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
+const text = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback);
+const isStat = (value: unknown): value is Stat => STATS.includes(value as Stat);
+
+function sanitizeRow(raw: unknown): Row | null {
+  if (!isObject(raw)) return null;
+  const head = { id: text(raw.id) || newId(), on: raw.on !== false, label: text(raw.label) };
+  if (raw.kind === 'fixed') {
+    const targets = ['critRate', 'critDamage', 'critHit', 'atkSpeed', 'moveSpeed', 'bothSpeed', 'attackPower'] as const;
+    const target = targets.find((item) => item === raw.target) ?? 'critRate';
+    return { ...head, kind: 'fixed', target, value: finite(raw.value, 0) };
+  }
+  if (raw.kind === 'crit') {
+    return { ...head, kind: 'crit', bonus: finite(raw.bonus, 0), share: nullable(raw.share), atCrit: finite(raw.atCrit, 100) };
+  }
+  if (raw.kind === 'speed') {
+    const targets = ['critRate', 'critDamage', 'dealt'] as const;
+    return {
+      ...head,
+      kind: 'speed',
+      source: raw.source === 'moveSpeed' ? 'moveSpeed' : 'atkSpeed',
+      ratio: finite(raw.ratio, 0),
+      target: targets.find((item) => item === raw.target) ?? 'critRate',
+    };
+  }
+  if (raw.kind === 'spec') {
+    return { ...head, kind: 'spec', bonus: finite(raw.bonus, 0), atSpec: finite(raw.atSpec, 1676), share: nullable(raw.share) };
+  }
+  return null;
+}
+
+function sanitizeCurrent(raw: unknown): Current | null {
+  if (!isObject(raw) || !isObject(raw.points)) return null;
+  const source = raw.points;
+  const points = { crit: 0, spec: 0, swift: 0, prow: 0 };
+  for (const key of STATS) points[key] = int(source[key], 0, POINT_MAX, 0);
+  const picks: Current['picks'] = [];
+  const usedSlots = new Set<number>();
+  const usedIds = new Set<string>();
+  for (const item of Array.isArray(raw.picks) ? raw.picks : []) {
+    if (!isObject(item)) continue;
+    const id = text(item.id);
+    const slot = int(item.slot, 0, SLOT_COUNT - 1, 0);
+    if (!ENGRAVING_BY_ID.has(id) || usedIds.has(id) || usedSlots.has(slot)) continue;
+    usedIds.add(id);
+    usedSlots.add(slot);
+    picks.push({ id, slot });
+  }
+  return { points, pet: isStat(raw.pet) ? raw.pet : 'none', picks };
+}
+
+export function sanitizePreset(raw: unknown): Preset | null {
+  if (!isObject(raw)) return null;
+  const preset = defaultPreset(text(raw.name) || '새 프리셋');
+  preset.id = text(raw.id) || preset.id;
+
+  if (isObject(raw.base)) for (const key of STATS) preset.base[key] = Math.max(0, finite(raw.base[key], 76));
+  if (isObject(raw.range)) {
+    for (const key of STATS) {
+      const pair = raw.range[key];
+      if (!Array.isArray(pair)) continue;
+      const low = int(pair[0], 0, POINT_MAX, 0);
+      const high = int(pair[1], 0, POINT_MAX, POINT_MAX);
+      preset.range[key] = [Math.min(low, high), Math.max(low, high)];
+    }
+  }
+  if (raw.pet === 'auto' || raw.pet === 'none' || isStat(raw.pet)) preset.pet = raw.pet;
+  if (raw.direction === 'back' || raw.direction === 'head' || raw.direction === 'none') preset.direction = raw.direction;
+  if (Array.isArray(raw.rows)) preset.rows = raw.rows.map(sanitizeRow).filter((row): row is Row => row !== null);
+  if (Array.isArray(raw.slots)) {
+    preset.slots = [0, 1, 2, 3, 4].map((index) => int((raw.slots as unknown[])[index], 0, SLOT_MAX, 0)) as Slots;
+  }
+  if (Array.isArray(raw.engravings)) {
+    const seen = new Set<string>();
+    const list: Owned[] = [];
+    for (const item of raw.engravings) {
+      if (!isObject(item)) continue;
+      const id = text(item.id);
+      if (!ENGRAVING_BY_ID.has(id) || seen.has(id)) continue;
+      seen.add(id);
+      const role = item.role === 'locked' || item.role === 'excluded' ? item.role : 'candidate';
+      list.push({ id, book: int(item.book, 0, BOOK_MAX, BOOK_MAX), role });
+    }
+    preset.engravings = list;
+  }
+  if (isObject(raw.cond)) {
+    preset.cond = { critMin: nullable(raw.cond.critMin), atkMin: nullable(raw.cond.atkMin), moveMin: nullable(raw.cond.moveMin) };
+  }
+  preset.current = sanitizeCurrent(raw.current);
+  return preset;
+}
+
+function freshStore(): Store {
+  const preset = defaultPreset('새 프리셋');
+  return { version: 1, activeId: preset.id, theme: 'dark', presets: [preset] };
+}
+
+export function loadStore(): Store {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(KEY);
+  } catch {
+    return freshStore();
+  }
+  if (!raw) return freshStore();
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!isObject(parsed) || !Array.isArray(parsed.presets)) throw new Error('모양이 다르다');
+    const presets = parsed.presets.map(sanitizePreset).filter((preset): preset is Preset => preset !== null);
+    if (presets.length === 0) throw new Error('프리셋이 없다');
+    const activeId = presets.some((preset) => preset.id === parsed.activeId) ? text(parsed.activeId) : presets[0].id;
+    return { version: 1, activeId, theme: parsed.theme === 'light' ? 'light' : 'dark', presets };
+  } catch {
+    // 못 읽는 것을 덮어쓰지 않고 옆에 옮겨 둔다.
+    try {
+      localStorage.setItem(BROKEN_KEY, raw);
+    } catch {
+      /* 옮길 자리가 없으면 그대로 둔다 */
+    }
+    return freshStore();
+  }
+}
+
+export function saveStore(store: Store): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(store));
+  } catch {
+    /* 저장이 막힌 브라우저에서는 이번 방문 동안만 유지된다 */
+  }
+}
