@@ -308,6 +308,19 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
             </div>
           );
         })}
+        {taken.has('mp-efficiency-increase') && (
+          <div className="line">
+            <span className="lbl">마나 스킬 딜 비중</span>
+            <NumInput
+              label="마나 스킬 딜 비중"
+              min={0}
+              max={100}
+              value={preset.manaShare}
+              onChange={(value) => update((p) => ({ ...p, manaShare: num(value) }))}
+            />
+            <span>%</span>
+          </div>
+        )}
         <div className="adds">
           <EngravingPicker
             value={null}

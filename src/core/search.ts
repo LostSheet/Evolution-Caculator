@@ -126,7 +126,7 @@ export function search(preset: Preset): SearchResult {
     const set = [...locked, ...chosen];
     for (const levels of levelAssignments(set.length, slots)) {
       const picks = set.map((item, index) => ({ id: item.id, book: item.book, slotLevel: levels[index] }));
-      bundles.push({ picks, sums: bundle(picks) });
+      bundles.push({ picks, sums: bundle(picks, preset.manaShare) });
     }
   }
 

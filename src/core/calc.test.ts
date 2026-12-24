@@ -65,6 +65,17 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     });
   });
 
+  it('마나 효율 증가는 마나 스킬 딜 비중만큼만 실린다', () => {
+    const cand = { points: { crit: 16, spec: 0, swift: 8, prow: 8 }, pet: 'crit' as const, picks: [pick('grudge'), pick('mp-efficiency-increase', 7)] };
+    const without = evaluate(preset({}), { ...cand, picks: [pick('grudge')] }).hit;
+    // 유물 4단계 16% + 칸 7단계 5.25% = 21.25%
+    expect(evaluate(preset({ manaShare: 100 }), cand).hit / without).toBeCloseTo(1.2125, 9);
+    expect(evaluate(preset({ manaShare: 60 }), cand).hit / without).toBeCloseTo(1 + 0.6 * 0.2125, 9);
+    expect(evaluate(preset({ manaShare: 0 }), cand).hit / without).toBeCloseTo(1, 9);
+    // 다른 각인은 비중과 무관하다.
+    expect(evaluate(preset({ manaShare: 0 }), { ...cand, picks: [pick('grudge')] }).hit).toBeCloseTo(without, 12);
+  });
+
   it('끈 줄은 없는 것으로 친다', () => {
     const rows = [fixed('critRate', 9), { ...critLink(55), on: false }];
     const cand = { points: { crit: 16, spec: 0, swift: 8, prow: 8 }, pet: 'crit' as const, picks: FIVE.map((id) => pick(id)) };

@@ -48,6 +48,8 @@ export interface Preset {
   rows: Row[];
   slots: Slots;
   engravings: Owned[];
+  /** 마나 스킬 딜 비중 %. 마나를 쓰는 스킬에만 붙는 각인(마나 효율 증가)이 이만큼만 실린다. */
+  manaShare: number;
   cond: { critMin: number | null; atkMin: number | null; moveMin: number | null };
   current: Current | null;
 }

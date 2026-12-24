@@ -132,14 +132,20 @@ export function compile(preset: Preset): Compiled {
   return { fixed, speedRows, critRows, specRows };
 }
 
-/** 낀 각인들의 몫. */
-export function bundle(picks: readonly Pick[]): Sums {
+/**
+ * 낀 각인들의 몫.
+ *
+ * 마나 스킬에만 붙는 효과는 딜 비중 s만큼만 센다: (1 − s) + s × (1 + v) = 1 + s × v.
+ * 비중은 그 각인을 끼지 않은 상태에서 잰 값으로 본다.
+ */
+export function bundle(picks: readonly Pick[], manaShare = 100): Sums {
   const sums = emptySums();
+  const mana = clamp(num(manaShare), 0, 100) / 100;
   for (const pick of picks) {
     const item = ENGRAVING_BY_ID.get(pick.id);
     if (!item) continue;
     for (const effect of item.effects) {
-      const value = engravingValue(effect, pick.book, pick.slotLevel);
+      const value = engravingValue(effect, pick.book, pick.slotLevel) * (effect.mana ? mana : 1);
       if (effect.target === 'dealt') sums.dealt *= 1 + value / 100;
       else sums[effect.target] += value;
     }
@@ -237,7 +243,7 @@ export function evaluate(preset: Preset, cand: Candidate, compiled: Compiled = c
   const out = emptyMetrics();
   core(
     compiled,
-    bundle(cand.picks),
+    bundle(cand.picks, preset.manaShare),
     statValue(preset, cand.points, cand.pet, 'crit'),
     statValue(preset, cand.points, cand.pet, 'spec'),
     statValue(preset, cand.points, cand.pet, 'swift'),

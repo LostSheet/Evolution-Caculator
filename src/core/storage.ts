@@ -31,6 +31,7 @@ export function defaultPreset(name: string): Preset {
     rows: [],
     slots: [0, 0, 0, 0, 0],
     engravings: [],
+    manaShare: 100,
     cond: { critMin: null, atkMin: null, moveMin: null },
     current: null,
   };
@@ -145,6 +146,7 @@ export function sanitizePreset(raw: unknown): Preset | null {
     }
     preset.engravings = list;
   }
+  preset.manaShare = Math.min(100, Math.max(0, finite(raw.manaShare, 100)));
   if (isObject(raw.cond)) {
     preset.cond = { critMin: nullable(raw.cond.critMin), atkMin: nullable(raw.cond.atkMin), moveMin: nullable(raw.cond.moveMin) };
   }

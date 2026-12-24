@@ -122,6 +122,7 @@ interface Preset {
   rows: Row[];
   slots: [number, number, number, number, number];   // 칸 단계. 기본 0
   engravings: Owned[];                        // 가진 각인. 같은 각인은 한 번만
+  manaShare: number;                          // 마나 스킬 딜 비중 %. 기본 100
   cond: { critMin: number | null; atkMin: number | null; moveMin: number | null };
   current: null | {                           // 지금 세팅
     points: Record<Stat, number>;
@@ -219,6 +220,7 @@ interface Preset {
   - 새 줄의 기본값: 단계 4 · 후보.
   - 공격 방향과 안 맞는 대가 각인(7장 표의 `방향`)은 줄을 흐리게 하고 탐색에서 뺀다.
   - 고정이 5개를 넘으면 구획 머리에 `고정 5개 초과`를 주황으로 띄우고 계산하지 않는다.
+- `마나 스킬 딜 비중 [값]%` — 가진 각인에 마나 효율 증가가 있을 때만 목록 아래에 보인다. 0~100, 기본 100.
 
 **조건** — `치적 최소 [ ]%` · `공속 최소 [ ]%` · `이속 최소 [ ]%`. 비우면 조건 없음.
 공속·이속은 증가량(상한 40 적용 후) 기준이다.
@@ -310,6 +312,8 @@ interface Preset {
 2. **합산.** 각인 효과와 고정 줄을 대상별로 더한다: `critRate` `critDamage` `critHit` `atkSpeed`
    `moveSpeed` `bothSpeed` `attackPower` `cooldown` `raid`. 단, 각인의 `dealt`(주는 피해)는
    더하지 않고 **효과마다 따로 곱한다**: `dealt = Π (1 + v/100)`.
+   마나 스킬에만 붙는 효과(7장 표의 마나 효율 증가)는 값에 `manaShare / 100`을 먼저 곱한다 —
+   `(1 − s) + s × (1 + v) = 1 + s × v`.
 3. **속도.** `shared = stat.swift × SPEED_PER_SWIFT + bothSpeed`
    `atk = shared + atkSpeed`, `move = shared + moveSpeed` (상한 전, 화면에 보이는 값)
    재료로 쓸 때는 `atkC = clamp(atk, 0, 40)`, `moveC = clamp(move, 0, 40)`.
@@ -398,6 +402,8 @@ interface Preset {
 - 방향 칸이 있는 각인은 프리셋의 공격 방향이 그 값일 때만 쓸 수 있다.
 - 조건부 각인(안정된 상태 · 속전속결 · 추진력 등)은 조건이 늘 맞는다고 보고 전부 센다.
   안 맞는 각인은 사용자가 목록에 안 넣는다.
+- **마나 효율 증가만 예외다.** 마나를 쓰는 스킬에만 붙으므로 프리셋의 마나 스킬 딜 비중만큼만 센다.
+  비중은 이 각인을 끼지 않은 상태에서 잰 값으로 본다.
 - 예리한 둔기의 `dealt −2`는 "10% 확률로 피해 20% 감소"의 기댓값이다.
 - **효과 없는 각인**(자리만 차지한다 — `고정`으로 두면 남는 칸이 준다): 각성(각성) · 강령술(강령) ·
   강화 방패(강방) · 구슬동자(구동) · 굳은 의지(굳의) · 급소 타격(급타) · 긴급 구조(긴구) ·

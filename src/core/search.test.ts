@@ -36,7 +36,7 @@ function bruteFront(p: Preset): Set<string> {
   for (const chosen of choose(free, count - locked.length)) {
     const set = [...locked, ...chosen];
     for (const levels of levelAssignments(set.length, p.slots)) {
-      const sums = bundle(set.map((item, i) => ({ id: item.id, book: item.book, slotLevel: levels[i] })));
+      const sums = bundle(set.map((item, i) => ({ id: item.id, book: item.book, slotLevel: levels[i] })), p.manaShare);
       for (const points of enumerateAllocs(p.range)) {
         for (const pet of petOptions(p.pet)) {
           core(compiled, sums, statValue(p, points, pet, 'crit'), statValue(p, points, pet, 'spec'),

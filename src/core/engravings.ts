@@ -27,6 +27,8 @@ export interface EngravingEffect {
   lo: number;
   hi: number;
   s7: number;
+  /** 마나를 쓰는 스킬에만 붙는다 — 마나 스킬 딜 비중만큼만 센다. */
+  mana?: boolean;
 }
 
 export interface EngravingDef {
@@ -63,7 +65,7 @@ export const ENGRAVINGS: readonly EngravingDef[] = [
   def('all-out-attack', '속전속결', '속속', dealt(18, 21)),
   def('super-charge', '슈퍼 차지', '슈차', dealt(18, 21)),
   def('sight-focus', '시선 집중', '시집', dealt(25, 30, 7)),
-  def('mp-efficiency-increase', '마나 효율 증가', '마효', dealt(13, 16)),
+  def('mp-efficiency-increase', '마나 효율 증가', '마효', [{ ...fx('dealt', 13, 16, 5.25), mana: true }]),
   def('ether-predator', '에테르 포식자', '에포', [fx('attackPower', 12.6, 16.2, 5.4)]),
   def('spirit-absorption', '정기 흡수', '정흡', [fx('bothSpeed', 13, 16, 5.25)]),
   def('magick-stream', '마나의 흐름', '마흐', [fx('cooldown', 7, 10)]),
