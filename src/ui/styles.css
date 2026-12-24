@@ -396,16 +396,42 @@ h2 small {
   margin-top: 12px;
 }
 
+.hint {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink3);
+}
+
+/* 가진 각인 목록의 머리글. 아래 줄(.own)의 칸 폭과 맞춘다. */
+.own-h {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+  padding-bottom: 4px;
+  font-size: 12.5px;
+  color: var(--ink3);
+}
+
+.own-h span:first-child {
+  flex: 1;
+  padding-left: 9px;
+}
+
+.own-h .c-book {
+  width: 52px;
+  white-space: nowrap;
+}
+
+.own-h .c-role {
+  width: 164px;
+}
+
 .own {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 5px 0;
   border-top: 1px solid var(--line);
-}
-
-.own:first-of-type {
-  margin-top: 10px;
 }
 
 .own.dim,

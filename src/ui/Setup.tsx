@@ -140,7 +140,7 @@ function RowFields({ row, change }: { row: Row; change: (next: Row) => void }) {
 }
 
 const ROW_KIND_LABEL: Record<Row['kind'], string> = {
-  fixed: '고정',
+  fixed: '고정 수치',
   crit: '치적 연동',
   speed: '속도 연동',
   spec: '특화 연동',
@@ -258,10 +258,11 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
             </div>
           );
         })}
+        {preset.rows.length === 0 && <p className="hint">치명타 시너지처럼 특성·각인 밖에서 오는 수치를 적습니다.</p>}
         <div className="adds">
           {(['fixed', 'crit', 'speed', 'spec'] as const).map((kind) => (
             <button key={kind} type="button" className="btn" onClick={() => setRows((rows) => [...rows, newRow(kind)])}>
-              {ROW_KIND_LABEL[kind]}
+              + {ROW_KIND_LABEL[kind]}
             </button>
           ))}
         </div>
@@ -286,13 +287,20 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
             />
           ))}
         </div>
+        {preset.engravings.length > 0 && (
+          <div className="own-h">
+            <span>각인</span>
+            <span className="c-book">유물 단계</span>
+            <span className="c-role">역할</span>
+          </div>
+        )}
         {preset.engravings.map((item) => {
           const change = (next: Owned) => setOwned((list) => list.map((was) => (was.id === item.id ? next : was)));
           const fits = directionFits(item.id, preset.direction);
           return (
             <div key={item.id} className={`own ${fits ? '' : 'dim'} ${item.role === 'excluded' ? 'out' : ''}`}>
               <EngravingPicker value={item.id} taken={taken} placeholder="" onChange={(id) => change({ ...item, id })} />
-              <LevelSelect label="각인 단계" max={BOOK_MAX} value={item.book} onChange={(book) => change({ ...item, book })} />
+              <LevelSelect label="유물 단계" max={BOOK_MAX} value={item.book} onChange={(book) => change({ ...item, book })} />
               <Seg label="역할" value={item.role} options={ROLES} onChange={(role) => change({ ...item, role })} />
               <button type="button" className="x" aria-label="삭제" onClick={() => setOwned((list) => list.filter((was) => was.id !== item.id))}>
                 ×
