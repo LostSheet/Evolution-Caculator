@@ -1,22 +1,21 @@
 // 탐색과 프론티어 — SPEC.md 6장.
-import { POINT_MAX, POINT_TOTAL, SLOT_COUNT, SPEED_CAP } from './constants';
+import { BOOK_MAX, POINT_MAX, POINT_TOTAL, SLOT_COUNT, SPEED_CAP } from './constants';
 import { bundle, compile, core, emptyMetrics, statValue, type Sums } from './calc';
-import { directionFits } from './engravings';
-import type { Candidate, FrontPoint, Owned, Pick, Points, Preset, SearchResult, Stat } from './types';
+import { ENGRAVINGS, engravingValue, isUsable, settingOf } from './engravings';
+import type { Candidate, FrontPoint, Pick, Points, Preset, SearchResult, Stat } from './types';
 
 /** 프론티어에 담을 때의 여유. DPS가 이만큼도 안 크면 같은 것으로 친다. */
 const EPSILON = 1e-12;
 
 const PET_ORDER: readonly Stat[] = ['crit', 'spec', 'swift', 'prow'];
 
-function clampPoint(value: number): number {
-  return Math.min(POINT_MAX, Math.max(0, Math.round(Number.isFinite(value) ? value : 0)));
-}
+const whole = (value: number, low: number, high: number): number =>
+  Math.min(high, Math.max(low, Math.round(Number.isFinite(value) ? value : 0)));
 
 /** 범위 안에서 합이 정확히 32인 모든 배분. 순서: 치명 ↑, 특화 ↑, 신속 ↑, 기량은 나머지. */
 export function enumerateAllocs(range: Preset['range']): Points[] {
-  const lo = (key: Stat) => clampPoint(range[key][0]);
-  const hi = (key: Stat) => clampPoint(range[key][1]);
+  const lo = (key: Stat) => whole(range[key][0], 0, POINT_MAX);
+  const hi = (key: Stat) => whole(range[key][1], 0, POINT_MAX);
   const out: Points[] = [];
   for (let crit = lo('crit'); crit <= hi('crit'); crit += 1) {
     for (let spec = lo('spec'); spec <= hi('spec'); spec += 1) {
@@ -39,7 +38,7 @@ function combos<T>(items: readonly T[], count: number): T[][] {
 }
 
 /**
- * 각인 n개를 다섯 칸 중 n칸에 놓는 경우들 — 각인 순서대로의 칸 단계 나열.
+ * 각인 n개를 칸들 중 n칸에 놓는 경우들 — 각인 순서대로의 칸 단계 나열.
  * 나열이 같으면 같은 배치다(단계가 같은 칸은 서로 바꿔도 값이 같다).
  */
 export function levelAssignments(count: number, slots: readonly number[]): number[][] {
@@ -69,15 +68,32 @@ export function levelAssignments(count: number, slots: readonly number[]): numbe
   return out;
 }
 
-/** 쓸 수 있는 각인 — 제외가 아니고 방향이 맞는 것. */
-export function usableEngravings(preset: Preset): { locked: Owned[]; free: Owned[] } {
-  const usable = preset.engravings.filter(
-    (item) => item.role !== 'excluded' && directionFits(item.id, preset.direction),
-  );
-  return {
-    locked: usable.filter((item) => item.role === 'locked'),
-    free: usable.filter((item) => item.role !== 'locked'),
-  };
+export interface PoolItem {
+  id: string;
+  book: number;
+  share: number;
+  locked: boolean;
+}
+
+/** 탐색에 넣을 각인들 — 제외가 아니고, 값을 낼 수 있는 것. 순서는 각인 표 그대로다. */
+export function engravingPool(preset: Preset): PoolItem[] {
+  return ENGRAVINGS.flatMap((item) => {
+    const setting = settingOf(preset.engravings, item.id);
+    if (!isUsable(item, setting)) return [];
+    return [{ id: item.id, book: whole(setting.book, 0, BOOK_MAX), share: setting.share, locked: setting.role === 'locked' }];
+  });
+}
+
+export function utilityCount(preset: Preset): number {
+  return whole(preset.utility, 0, SLOT_COUNT);
+}
+
+/** 딜 각인이 쓸 칸 단계들. 딜과 무관한 각인은 단계가 낮은 칸부터 가져간다고 본다. */
+export function damageSlots(preset: Preset): number[] {
+  return preset.slots
+    .map((level) => Math.max(0, Math.round(level)))
+    .sort((a, b) => b - a)
+    .slice(0, SLOT_COUNT - utilityCount(preset));
 }
 
 export function petOptions(pet: Preset['pet']): (Stat | 'none')[] {
@@ -95,14 +111,53 @@ export function candidateKey(cand: Candidate): string {
   return `${p.crit}.${p.spec}.${p.swift}.${p.prow}|${cand.pet}|${picks}`;
 }
 
-export function search(preset: Preset): SearchResult {
-  const { locked, free } = usableEngravings(preset);
-  if (locked.length > SLOT_COUNT) return { count: 0, passed: 0, front: [], lockedOver: true };
+/**
+ * 볼 필요가 없는 각인 조합을 걸러 낸다.
+ *
+ * 주는 피해만 올리는 각인끼리는 값이 큰 쪽이 언제나 이긴다 — 같은 칸에 바꿔 꽂으면 다른
+ * 수치는 그대로고 주는 피해만 커지기 때문이다. 그래서 "약한 것을 끼고 강한 것을 남겨 둔"
+ * 조합은 프론티어에 들 수 없다. 고정한 각인은 사용자가 정한 것이라 건드리지 않는다.
+ *
+ * 칸 단계에 따라 우열이 뒤집힐 수 있어서, 쓸 수 있는 칸 단계 전부에서 같거나 커야
+ * 이긴 것으로 친다. 완전히 같으면 표에서 앞선 쪽이 이긴다.
+ */
+function dominators(pool: readonly PoolItem[], levels: readonly number[]): number[][] {
+  const distinct = [...new Set(levels)];
+  const profiles = pool.map((entry) => {
+    const item = ENGRAVINGS.find((candidate) => candidate.id === entry.id);
+    if (!item || item.effects.some((effect) => effect.target !== 'dealt')) return null;
+    return distinct.map((level) =>
+      item.effects.reduce((acc, effect) => acc * (1 + engravingValue(effect, entry.book, level, entry.share) / 100), 1),
+    );
+  });
+  return pool.map((_, j) => {
+    const mine = profiles[j];
+    if (!mine || pool[j].locked) return [];
+    const out: number[] = [];
+    profiles.forEach((other, i) => {
+      if (i === j || !other) return;
+      let notWorse = true;
+      let better = false;
+      for (let k = 0; k < mine.length; k += 1) {
+        if (other[k] < mine[k]) notWorse = false;
+        if (other[k] > mine[k]) better = true;
+      }
+      if (notWorse && (better || i < j)) out.push(i);
+    });
+    return out;
+  });
+}
+
+export function search(preset: Preset, options: { prune?: boolean } = {}): SearchResult {
+  const pool = engravingPool(preset);
+  const slots = damageSlots(preset);
+  const lockedIndex = pool.flatMap((entry, index) => (entry.locked ? [index] : []));
+  const freeIndex = pool.flatMap((entry, index) => (entry.locked ? [] : [index]));
+  if (lockedIndex.length > slots.length) return { count: 0, passed: 0, front: [], lockedOver: true };
 
   const compiled = compile(preset);
   const allocs = enumerateAllocs(preset.range);
   const pets = petOptions(preset.pet);
-  const slots = preset.slots.map((level) => Math.max(0, Math.round(level)));
 
   // 배분 × 펫 — 특성 수치를 미리 세워 둔다.
   const statSets: { points: Points; pet: Stat | 'none'; crit: number; spec: number; swift: number; prow: number }[] = [];
@@ -120,13 +175,20 @@ export function search(preset: Preset): SearchResult {
   }
 
   // 각인 조합 × 칸 배치 — 각인의 몫을 미리 더해 둔다.
-  const pickCount = Math.min(SLOT_COUNT, locked.length + free.length);
+  const pickCount = Math.min(slots.length, pool.length);
+  const beaten = options.prune === false ? null : dominators(pool, slots);
   const bundles: { picks: Pick[]; sums: Sums }[] = [];
-  for (const chosen of combos(free, pickCount - locked.length)) {
-    const set = [...locked, ...chosen];
+  for (const chosen of combos(freeIndex, pickCount - lockedIndex.length)) {
+    const set = [...lockedIndex, ...chosen];
+    if (beaten && set.some((j) => beaten[j].some((i) => !set.includes(i)))) continue;
     for (const levels of levelAssignments(set.length, slots)) {
-      const picks = set.map((item, index) => ({ id: item.id, book: item.book, slotLevel: levels[index] }));
-      bundles.push({ picks, sums: bundle(picks, preset.manaShare) });
+      const picks = set.map((index, order) => ({
+        id: pool[index].id,
+        book: pool[index].book,
+        slotLevel: levels[order],
+        share: pool[index].share,
+      }));
+      bundles.push({ picks, sums: bundle(picks) });
     }
   }
 

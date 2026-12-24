@@ -5,12 +5,16 @@
 //   값(유물 단계 k, 칸 단계 L) = lo + (hi − lo) × k / 4 + slot[L − 1]
 //
 // 수치의 출처는 2026-12-25 게임 안 각인 툴팁이다. 툴팁이 '기본 · 유물 단계별 추가 ·
-// 각인 슬롯 업그레이드 효과'를 따로 적어 준다. 딜에 걸리는 각인 스물을 전부 직접 봤다.
+// 각인 슬롯 업그레이드 효과'를 따로 적어 준다. 아래 각인 스물을 전부 직접 봤다.
 //
 // 칸 수치는 옛 어빌리티 스톤 Lv.4 값을 8등분해 7단계까지 쓴 것이고, 게임이 0.05(중첩형은
 // 0.01) 단위로 반올림해 적는다. 그래서 직선이 아닌 표가 있다 — 적힌 값을 그대로 옮긴다.
+//
+// 딜 각인은 누구나 유물 0단계로 갖고 있다. 그래서 목록은 처음부터 전부 깔려 있고,
+// 사용자는 쓸지 말지와 유물 단계만 정한다. 툴팁에 "어떤 공격에만"이라는 조건이 적힌
+// 각인은 그 공격의 딜 비중(또는 그 상태의 유지율)을 받는다.
 import { BOOK_MAX } from './constants';
-import type { Direction } from './types';
+import type { EngravingSetting } from './types';
 
 export type EffectTarget =
   | 'dealt'
@@ -29,18 +33,32 @@ export interface EngravingEffect {
   hi: number;
   /** 칸 1~7단계의 추가분. 칸 강화가 이 효과를 안 올리면 비어 있다. */
   slot: readonly number[];
-  /** 마나를 쓰는 스킬에만 붙는다 — 마나 스킬 딜 비중만큼만 센다. */
-  mana?: boolean;
+  /** 조건이 맞는 딜에만 붙는다 — 값 전체에 비중을 곱한다. */
+  cond?: boolean;
+  /** 조건이 맞을 때만 더 붙는 몫 — 비중을 곱해 더한다. 대가 각인의 방향 성공 시 15%. */
+  condAdd?: number;
 }
+
+/** 상시 · 스킬 조건 · 방향 조건 · 상태 조건. 뒤의 셋은 비중 칸이 있다. */
+export type EngravingGroup = 'always' | 'skill' | 'direction' | 'state';
 
 export interface EngravingDef {
   id: string;
   name: string;
   short: string;
+  group: EngravingGroup;
   effects: EngravingEffect[];
-  /** 이 방향일 때만 쓸 수 있다. */
-  dir?: Direction;
 }
+
+export const GROUP_ORDER: readonly EngravingGroup[] = ['always', 'skill', 'direction', 'state'];
+
+/** 묶음 이름과, 비중 칸에 적는 것. */
+export const GROUP_LABEL: Record<EngravingGroup, { name: string; share: string }> = {
+  always: { name: '상시', share: '' },
+  skill: { name: '스킬 조건', share: '그 스킬의 딜 비중' },
+  direction: { name: '방향 조건', share: '그 방향의 딜 비중' },
+  state: { name: '상태 조건', share: '유지율' },
+};
 
 const NONE: readonly number[] = [];
 /** 옛 스톤 6.00 계열 — 단계당 0.75. */
@@ -60,65 +78,76 @@ const fx = (target: EffectTarget, lo: number, hi: number, slot: readonly number[
   target, lo, hi, slot,
 });
 const dealt = (lo: number, hi: number, slot: readonly number[] = SLOT_075) => [fx('dealt', lo, hi, slot)];
-const def = (id: string, name: string, short: string, effects: EngravingEffect[], dir?: Direction): EngravingDef =>
-  dir ? { id, name, short, effects, dir } : { id, name, short, effects };
+/** 조건이 맞는 딜에만 붙는 주는 피해. */
+const partial = (lo: number, hi: number, slot: readonly number[] = SLOT_075): EngravingEffect[] => [
+  { ...fx('dealt', lo, hi, slot), cond: true },
+];
+/** 대가 — 주는 피해 4.8~7.6%는 늘 붙고, 방향 성공 시의 15%만 비중을 탄다. */
+const master = (): EngravingEffect[] => [{ ...fx('dealt', 4.8, 7.6, SLOT_MASTER), condAdd: 15 }];
+const def = (id: string, name: string, short: string, group: EngravingGroup, effects: EngravingEffect[]): EngravingDef => ({
+  id, name, short, group, effects,
+});
 
 export const ENGRAVINGS: readonly EngravingDef[] = [
-  def('grudge', '원한', '원한', dealt(18, 21)),
-  def('cursed-doll', '저주받은 인형', '저받', dealt(14, 17)),
-  def('hit-master', '타격의 대가', '타대', dealt(14, 17), 'none'),
-  // 대가 둘은 "주는 피해 4.8~7.6% + 방향 성공 시 추가 15%"를 한 수치로 더해 적었다.
-  // 유물 단계와 칸 강화는 앞쪽(주는 피해)만 올린다.
-  def('ambush-master', '기습의 대가', '기습', dealt(19.8, 22.6, SLOT_MASTER), 'back'),
-  def('master-brawler', '결투의 대가', '결대', dealt(19.8, 22.6, SLOT_MASTER), 'head'),
-  def('mass-increase', '질량 증가', '질증', [...dealt(16, 19), fx('atkSpeed', -10, -10)]),
-  def('adrenaline', '아드레날린', '아드', [fx('attackPower', 5.4, 5.4, SLOT_ADRENALINE), fx('critRate', 14, 20)]),
+  def('grudge', '원한', '원한', 'always', dealt(18, 21)),
+  def('cursed-doll', '저주받은 인형', '저받', 'always', dealt(14, 17)),
+  def('mass-increase', '질량 증가', '질증', 'always', [...dealt(16, 19), fx('atkSpeed', -10, -10)]),
+  def('adrenaline', '아드레날린', '아드', 'always', [fx('attackPower', 5.4, 5.4, SLOT_ADRENALINE), fx('critRate', 14, 20)]),
   // dealt −2는 "일정 확률(10%)로 피해 20% 감소"의 기댓값이다.
-  def('keen-blunt-weapon', '예리한 둔기', '예둔', [fx('critDamage', 44, 52, SLOT_15), fx('dealt', -2, -2)]),
-  def('raid-captain', '돌격대장', '돌대', [fx('raid', 40, 48, SLOT_15)]),
-  def('precise-dagger', '정밀 단도', '정단', [fx('critRate', 18, 21, SLOT_075), fx('critDamage', -6, -6)]),
-  def('stabilized-status', '안정된 상태', '안상', dealt(14, 17)),
-  def('masters-tenacity', '달인의 저력', '달저', dealt(14, 17)),
-  def('barricade', '바리케이드', '바리', dealt(14, 17)),
-  def('propulsion', '추진력', '추진', dealt(14, 17)),
-  def('all-out-attack', '속전속결', '속속', dealt(18, 21)),
-  def('super-charge', '슈퍼 차지', '슈차', dealt(18, 21)),
-  def('sight-focus', '시선 집중', '시집', dealt(25, 30, SLOT_SIGHT)),
-  def('mp-efficiency-increase', '마나 효율 증가', '마효', [{ ...fx('dealt', 13, 16, SLOT_075), mana: true }]),
-  def('ether-predator', '에테르 포식자', '에포', [fx('attackPower', 12.6, 16.2, SLOT_ETHER)]),
-  def('spirit-absorption', '정기 흡수', '정흡', [fx('bothSpeed', 13, 16, SLOT_075)]),
-  def('magick-stream', '마나의 흐름', '마흐', [fx('cooldown', 7, 10)]),
-  // 효과 없는 각인 — 자리만 차지한다.
-  def('awakening', '각성', '각성', []),
-  def('necromancy', '강령술', '강령', []),
-  def('fortified-shield', '강화 방패', '강방', []),
-  def('drops-of-ether', '구슬동자', '구동', []),
-  def('strong-will', '굳은 의지', '굳의', []),
-  def('vital-point-hit', '급소 타격', '급타', []),
-  def('emergency-rescue', '긴급 구조', '긴구', []),
-  def('lightning-fury', '번개의 분노', '번분', []),
-  def('broken-bone', '부러진 뼈', '부뼈', []),
-  def('fortitude', '불굴', '불굴', []),
-  def('divine-protection', '여신의 가호', '여가', []),
-  def('crisis-evasion', '위기 모면', '위모', []),
-  def('expert', '전문의', '전문', []),
-  def('heavy-armor', '중갑 착용', '중갑', []),
-  def('max-mp-increase', '최대 마나 증가', '최마', []),
-  def('master-of-escape', '탈출의 명수', '탈명', []),
-  def('explosive-expert', '폭발물 전문가', '폭전', []),
+  def('keen-blunt-weapon', '예리한 둔기', '예둔', 'always', [fx('critDamage', 44, 52, SLOT_15), fx('dealt', -2, -2)]),
+  def('raid-captain', '돌격대장', '돌대', 'always', [fx('raid', 40, 48, SLOT_15)]),
+  def('precise-dagger', '정밀 단도', '정단', 'always', [fx('critRate', 18, 21, SLOT_075), fx('critDamage', -6, -6)]),
+  def('ether-predator', '에테르 포식자', '에포', 'always', [fx('attackPower', 12.6, 16.2, SLOT_ETHER)]),
+  def('spirit-absorption', '정기 흡수', '정흡', 'always', [fx('bothSpeed', 13, 16, SLOT_075)]),
+  def('magick-stream', '마나의 흐름', '마흐', 'always', [fx('cooldown', 7, 10)]),
+
+  def('mp-efficiency-increase', '마나 효율 증가', '마효', 'skill', partial(13, 16)),
+  def('super-charge', '슈퍼 차지', '슈차', 'skill', partial(18, 21)),
+  def('all-out-attack', '속전속결', '속속', 'skill', partial(18, 21)),
+  def('propulsion', '추진력', '추진', 'skill', partial(14, 17)),
+  def('sight-focus', '시선 집중', '시집', 'skill', partial(25, 30, SLOT_SIGHT)),
+
+  def('hit-master', '타격의 대가', '타대', 'direction', partial(14, 17)),
+  def('ambush-master', '기습의 대가', '기습', 'direction', master()),
+  def('master-brawler', '결투의 대가', '결대', 'direction', master()),
+
+  def('stabilized-status', '안정된 상태', '안상', 'state', partial(14, 17)),
+  def('masters-tenacity', '달인의 저력', '달저', 'state', partial(14, 17)),
+  def('barricade', '바리케이드', '바리', 'state', partial(14, 17)),
 ];
 
 export const ENGRAVING_BY_ID: ReadonlyMap<string, EngravingDef> = new Map(ENGRAVINGS.map((e) => [e.id, e]));
 
-export function engravingValue(effect: EngravingEffect, book: number, slotLevel: number): number {
-  const fromSlot = slotLevel > 0 ? (effect.slot[Math.round(slotLevel) - 1] ?? 0) : 0;
-  return effect.lo + ((effect.hi - effect.lo) * book) / BOOK_MAX + fromSlot;
+/** 비중 칸이 있는 각인인가. */
+export function hasShare(item: EngravingDef): boolean {
+  return item.group !== 'always';
 }
 
-/** 방향이 맞는가. 방향 칸이 없는 각인은 언제나 맞다. */
-export function directionFits(id: string, direction: Direction): boolean {
-  const dir = ENGRAVING_BY_ID.get(id)?.dir;
-  return !dir || dir === direction;
+/** 처음 열었을 때의 설정. 상시는 후보, 조건부는 비중 0(안 씀)에서 시작한다. */
+export function defaultSetting(): EngravingSetting {
+  return { book: 0, role: 'candidate', share: 0 };
+}
+
+export function settingOf(engravings: Record<string, EngravingSetting>, id: string): EngravingSetting {
+  return engravings[id] ?? defaultSetting();
+}
+
+/**
+ * 탐색에 넣을 각인인가. 제외한 것과, 조건부인데 비중이 0이라 아무 값도 못 내는 것은 뺀다.
+ * 대가 둘은 비중이 0이어도 늘 붙는 몫이 있어 남는다.
+ */
+export function isUsable(item: EngravingDef, setting: EngravingSetting): boolean {
+  if (setting.role === 'excluded') return false;
+  if (setting.role === 'locked') return true;
+  const dead = item.effects.every((effect) => effect.cond === true);
+  return !(dead && !(setting.share > 0));
+}
+
+export function engravingValue(effect: EngravingEffect, book: number, slotLevel: number, share = 100): number {
+  const fromSlot = slotLevel > 0 ? (effect.slot[Math.round(slotLevel) - 1] ?? 0) : 0;
+  const base = effect.lo + ((effect.hi - effect.lo) * book) / BOOK_MAX + fromSlot;
+  const ratio = Math.min(100, Math.max(0, share)) / 100;
+  return (effect.cond ? base * ratio : base) + (effect.condAdd ? effect.condAdd * ratio : 0);
 }
 
 export function engravingName(id: string): string {

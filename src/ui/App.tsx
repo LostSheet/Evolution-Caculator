@@ -152,7 +152,7 @@ export function App() {
 
         <div className="cols">
           <Setup preset={preset} update={update} />
-          <Results key={preset.id} preset={preset} />
+          <Results key={preset.id} preset={preset} update={update} />
         </div>
       </div>
     </div>

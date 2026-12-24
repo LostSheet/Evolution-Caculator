@@ -1,7 +1,7 @@
 // 프리셋 저장 — SPEC.md 3장. 브라우저 localStorage 한 칸에 전부 든다.
 import { BOOK_MAX, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS } from './constants';
-import { ENGRAVING_BY_ID } from './engravings';
-import type { Current, Owned, Preset, Row, Slots, Stat } from './types';
+import { ENGRAVINGS, ENGRAVING_BY_ID, hasShare } from './engravings';
+import type { Current, EngravingSetting, Preset, Role, Row, Slots, Stat } from './types';
 
 const KEY = 'arkcalc.v3';
 const BROKEN_KEY = 'arkcalc.v3.broken';
@@ -27,11 +27,13 @@ export function defaultPreset(name: string): Preset {
     base: { crit: 76, spec: 76, swift: 76, prow: 76 },
     range: { crit: [0, POINT_MAX], spec: [0, 0], swift: [0, POINT_MAX], prow: [0, POINT_MAX] },
     pet: 'auto',
-    direction: 'none',
+    // 레이드에서는 거의 늘 받는 것들이라 켠 채로 시작한다.
+    buffs: { feast: 5, support: true },
     rows: [],
     slots: [0, 0, 0, 0, 0],
-    engravings: [],
-    manaShare: 100,
+    // 비어 있으면 전부 기본값이다 — 상시는 후보, 조건부는 비중 0.
+    engravings: {},
+    utility: 0,
     cond: { critMin: null, atkMin: null, moveMin: null },
     current: null,
   };
@@ -92,6 +94,41 @@ function sanitizeRow(raw: unknown): Row | null {
   return null;
 }
 
+const asRole = (value: unknown): Role => (value === 'locked' || value === 'excluded' ? value : 'candidate');
+
+function sanitizeEngravings(raw: Record<string, unknown>): Record<string, EngravingSetting> {
+  const out: Record<string, EngravingSetting> = {};
+  const source = raw.engravings;
+  // 옛 꼴: 가진 각인만 적은 목록. 목록에 없던 각인은 안 쓰던 것이므로 제외로 옮긴다.
+  if (Array.isArray(source)) {
+    const owned = new Map<string, Record<string, unknown>>();
+    for (const item of source) if (isObject(item) && typeof item.id === 'string') owned.set(item.id, item);
+    const direction = raw.direction === 'back' ? 'ambush-master' : raw.direction === 'head' ? 'master-brawler' : 'hit-master';
+    for (const def of ENGRAVINGS) {
+      const item = owned.get(def.id);
+      const offDirection = def.group === 'direction' && def.id !== direction;
+      if (!item || offDirection) {
+        out[def.id] = { book: 0, role: 'excluded', share: 0 };
+        continue;
+      }
+      const share = def.id === 'mp-efficiency-increase' ? finite(raw.manaShare, 100) : 100;
+      out[def.id] = { book: int(item.book, 0, BOOK_MAX, BOOK_MAX), role: asRole(item.role), share: hasShare(def) ? share : 0 };
+    }
+    return out;
+  }
+  if (!isObject(source)) return out;
+  for (const def of ENGRAVINGS) {
+    const item = source[def.id];
+    if (!isObject(item)) continue;
+    out[def.id] = {
+      book: int(item.book, 0, BOOK_MAX, 0),
+      role: asRole(item.role),
+      share: Math.min(100, Math.max(0, finite(item.share, 0))),
+    };
+  }
+  return out;
+}
+
 function sanitizeCurrent(raw: unknown): Current | null {
   if (!isObject(raw) || !isObject(raw.points)) return null;
   const source = raw.points;
@@ -128,25 +165,16 @@ export function sanitizePreset(raw: unknown): Preset | null {
     }
   }
   if (raw.pet === 'auto' || raw.pet === 'none' || isStat(raw.pet)) preset.pet = raw.pet;
-  if (raw.direction === 'back' || raw.direction === 'head' || raw.direction === 'none') preset.direction = raw.direction;
+  if (isObject(raw.buffs)) {
+    const feast = raw.buffs.feast === 6 ? 6 : raw.buffs.feast === 5 ? 5 : 0;
+    preset.buffs = { feast, support: raw.buffs.support === true };
+  }
   if (Array.isArray(raw.rows)) preset.rows = raw.rows.map(sanitizeRow).filter((row): row is Row => row !== null);
   if (Array.isArray(raw.slots)) {
     preset.slots = [0, 1, 2, 3, 4].map((index) => int((raw.slots as unknown[])[index], 0, SLOT_MAX, 0)) as Slots;
   }
-  if (Array.isArray(raw.engravings)) {
-    const seen = new Set<string>();
-    const list: Owned[] = [];
-    for (const item of raw.engravings) {
-      if (!isObject(item)) continue;
-      const id = text(item.id);
-      if (!ENGRAVING_BY_ID.has(id) || seen.has(id)) continue;
-      seen.add(id);
-      const role = item.role === 'locked' || item.role === 'excluded' ? item.role : 'candidate';
-      list.push({ id, book: int(item.book, 0, BOOK_MAX, BOOK_MAX), role });
-    }
-    preset.engravings = list;
-  }
-  preset.manaShare = Math.min(100, Math.max(0, finite(raw.manaShare, 100)));
+  preset.engravings = sanitizeEngravings(raw);
+  preset.utility = int(raw.utility, 0, SLOT_COUNT, 0);
   if (isObject(raw.cond)) {
     preset.cond = { critMin: nullable(raw.cond.critMin), atkMin: nullable(raw.cond.atkMin), moveMin: nullable(raw.cond.moveMin) };
   }

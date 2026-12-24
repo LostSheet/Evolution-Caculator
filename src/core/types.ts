@@ -1,6 +1,5 @@
 export type Stat = 'crit' | 'spec' | 'swift' | 'prow';
 export type Pet = Stat | 'auto' | 'none';
-export type Direction = 'none' | 'back' | 'head';
 
 export type FixedTarget =
   | 'critRate'
@@ -22,10 +21,21 @@ export type Row =
 
 export type Role = 'candidate' | 'locked' | 'excluded';
 
-export interface Owned {
-  id: string;
-  book: number; // 각인 단계 0~4
+/** 각인 하나의 설정. 딜 각인은 처음부터 전부 목록에 있다. */
+export interface EngravingSetting {
+  /** 유물 단계 0~4. */
+  book: number;
   role: Role;
+  /** 조건부 각인이 걸리는 딜의 비중 %(또는 유지율). 상시 각인은 안 쓴다. */
+  share: number;
+}
+
+/** 레이드에서 흔히 받는 공격·이동 속도. */
+export interface Buffs {
+  /** 만찬의 공격·이동 속도 %. */
+  feast: 0 | 5 | 6;
+  /** 서포터의 공격·이동 속도 9%. */
+  support: boolean;
 }
 
 export type Slots = [number, number, number, number, number];
@@ -44,12 +54,13 @@ export interface Preset {
   base: Record<Stat, number>;
   range: Record<Stat, [number, number]>;
   pet: Pet;
-  direction: Direction;
+  buffs: Buffs;
   rows: Row[];
   slots: Slots;
-  engravings: Owned[];
-  /** 마나 스킬 딜 비중 %. 마나를 쓰는 스킬에만 붙는 각인(마나 효율 증가)이 이만큼만 실린다. */
-  manaShare: number;
+  /** 각인 id → 설정. 없는 id는 기본값으로 읽는다. */
+  engravings: Record<string, EngravingSetting>;
+  /** 딜과 무관한 각인이 차지하는 칸 수 0~5. 단계가 낮은 칸부터 가져간다고 본다. */
+  utility: number;
   cond: { critMin: number | null; atkMin: number | null; moveMin: number | null };
   current: Current | null;
 }
@@ -59,6 +70,8 @@ export interface Pick {
   id: string;
   book: number;
   slotLevel: number;
+  /** 조건부 효과에 곱할 비중 %. */
+  share: number;
 }
 
 export interface Candidate {

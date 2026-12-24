@@ -1,6 +1,7 @@
 // 후보 하나의 평가 — SPEC.md 5.3. 탐색의 안쪽 루프와 화면이 같은 core()를 쓴다.
 import {
   BASE_CRIT_DAMAGE,
+  SUPPORT_SPEED,
   CDR_PER_SWIFT,
   CRIT_PER_STAT,
   DEALT_PER_PROW,
@@ -107,6 +108,9 @@ export function compile(preset: Preset): Compiled {
   const critRows: LinkedRow[] = [];
   const specRows: LinkedRow[] = [];
 
+  // 레이드에서 흔히 받는 속도 — 만찬과 서포터.
+  fixed.bothSpeed += num(preset.buffs?.feast) + (preset.buffs?.support ? SUPPORT_SPEED : 0);
+
   for (const row of preset.rows) {
     if (!row.on) continue;
     if (row.kind === 'fixed') {
@@ -132,20 +136,14 @@ export function compile(preset: Preset): Compiled {
   return { fixed, speedRows, critRows, specRows };
 }
 
-/**
- * 낀 각인들의 몫.
- *
- * 마나 스킬에만 붙는 효과는 딜 비중 s만큼만 센다: (1 − s) + s × (1 + v) = 1 + s × v.
- * 비중은 그 각인을 끼지 않은 상태에서 잰 값으로 본다.
- */
-export function bundle(picks: readonly Pick[], manaShare = 100): Sums {
+/** 낀 각인들의 몫. 조건부 효과는 각인의 비중만큼만 실린다 — engravingValue 참고. */
+export function bundle(picks: readonly Pick[]): Sums {
   const sums = emptySums();
-  const mana = clamp(num(manaShare), 0, 100) / 100;
   for (const pick of picks) {
     const item = ENGRAVING_BY_ID.get(pick.id);
     if (!item) continue;
     for (const effect of item.effects) {
-      const value = engravingValue(effect, pick.book, pick.slotLevel) * (effect.mana ? mana : 1);
+      const value = engravingValue(effect, pick.book, pick.slotLevel, pick.share);
       if (effect.target === 'dealt') sums.dealt *= 1 + value / 100;
       else sums[effect.target] += value;
     }
@@ -243,7 +241,7 @@ export function evaluate(preset: Preset, cand: Candidate, compiled: Compiled = c
   const out = emptyMetrics();
   core(
     compiled,
-    bundle(cand.picks, preset.manaShare),
+    bundle(cand.picks),
     statValue(preset, cand.points, cand.pet, 'crit'),
     statValue(preset, cand.points, cand.pet, 'spec'),
     statValue(preset, cand.points, cand.pet, 'swift'),

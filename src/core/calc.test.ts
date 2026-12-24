@@ -66,15 +66,29 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     });
   });
 
-  it('마나 효율 증가는 마나 스킬 딜 비중만큼만 실린다', () => {
-    const cand = { points: { crit: 16, spec: 0, swift: 8, prow: 8 }, pet: 'crit' as const, picks: [pick('grudge'), pick('mp-efficiency-increase', 7)] };
-    const without = evaluate(preset({}), { ...cand, picks: [pick('grudge')] }).hit;
-    // 유물 4단계 16% + 칸 7단계 5.25% = 21.25%
-    expect(evaluate(preset({ manaShare: 100 }), cand).hit / without).toBeCloseTo(1.2125, 9);
-    expect(evaluate(preset({ manaShare: 60 }), cand).hit / without).toBeCloseTo(1 + 0.6 * 0.2125, 9);
-    expect(evaluate(preset({ manaShare: 0 }), cand).hit / without).toBeCloseTo(1, 9);
-    // 다른 각인은 비중과 무관하다.
-    expect(evaluate(preset({ manaShare: 0 }), { ...cand, picks: [pick('grudge')] }).hit).toBeCloseTo(without, 12);
+  it('조건부 각인은 비중만큼만 실린다', () => {
+    const points = { crit: 16, spec: 0, swift: 8, prow: 8 };
+    const hit = (...picks: ReturnType<typeof pick>[]) => evaluate(preset({}), { points, pet: 'crit', picks }).hit;
+    const base = hit(pick('grudge'));
+    // 마나 효율 증가: 유물 4단계 16% + 칸 7단계 5.25% = 21.25%
+    expect(hit(pick('grudge'), pick('mp-efficiency-increase', 7, 4, 100)) / base).toBeCloseTo(1.2125, 9);
+    expect(hit(pick('grudge'), pick('mp-efficiency-increase', 7, 4, 60)) / base).toBeCloseTo(1 + 0.6 * 0.2125, 9);
+    expect(hit(pick('grudge'), pick('mp-efficiency-increase', 7, 4, 0)) / base).toBeCloseTo(1, 9);
+    // 대가: 주는 피해 7.6%는 늘 붙고, 방향 성공 시의 15%만 비중을 탄다.
+    expect(hit(pick('grudge'), pick('ambush-master', 0, 4, 100)) / base).toBeCloseTo(1.226, 9);
+    expect(hit(pick('grudge'), pick('ambush-master', 0, 4, 80)) / base).toBeCloseTo(1 + 0.076 + 0.8 * 0.15, 9);
+    expect(hit(pick('grudge'), pick('ambush-master', 7, 0, 0)) / base).toBeCloseTo(1 + 0.048 + 0.0475, 9);
+    // 상시 각인은 비중과 무관하다.
+    expect(hit(pick('grudge', 0, 4, 0))).toBeCloseTo(base, 12);
+  });
+
+  it('만찬과 서포터의 공격·이동 속도', () => {
+    const cand = { points: { crit: 16, spec: 0, swift: 8, prow: 8 }, pet: 'crit' as const, picks: [pick('raid-captain')] };
+    const plain = evaluate(preset({}), cand);
+    const buffed = evaluate(preset({ buffs: { feast: 5, support: true } }), cand);
+    expect(buffed.atk - plain.atk).toBeCloseTo(14, 9);
+    expect(buffed.move - plain.move).toBeCloseTo(14, 9);
+    expect(evaluate(preset({ buffs: { feast: 6, support: false } }), cand).move - plain.move).toBeCloseTo(6, 9);
   });
 
   it('각인 수치 — 유물 단계는 4등분, 칸 단계는 게임 툴팁의 표', () => {

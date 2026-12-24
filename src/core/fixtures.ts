@@ -1,6 +1,7 @@
 // 검산용 프리셋 — SPEC.md 9장. 테스트만 읽는다.
+import { ENGRAVINGS } from './engravings';
 import { defaultPreset } from './storage';
-import type { Owned, Pick, Preset, Row } from './types';
+import type { EngravingSetting, Pick, Preset, Role, Row } from './types';
 
 let rowSeq = 0;
 const rowId = () => `row-${(rowSeq += 1)}`;
@@ -20,14 +21,22 @@ export const specLink = (bonus: number, atSpec: number, share: number | null = n
   id: rowId(), kind: 'spec', on: true, label: '', bonus, atSpec, share,
 });
 
+/** 검산값은 버프 없이 잰 것이다. 기본 프리셋의 만찬 · 서포터 속도는 꺼 둔다. */
 export function preset(patch: Partial<Preset>): Preset {
-  return { ...defaultPreset('검산'), ...patch };
+  return { ...defaultPreset('검산'), buffs: { feast: 0, support: false }, ...patch };
 }
 
-export const own = (ids: string[], role: Owned['role'] = 'candidate'): Owned[] =>
-  ids.map((id) => ({ id, book: 4, role }));
+/** 적은 각인만 쓰고(유물 4단계 · 비중 100) 나머지는 전부 제외한다. */
+export function engr(ids: string[], role: Role = 'candidate', patch: Partial<EngravingSetting> = {}): Record<string, EngravingSetting> {
+  return Object.fromEntries(
+    ENGRAVINGS.map((item) => [
+      item.id,
+      ids.includes(item.id) ? { book: 4, role, share: 100, ...patch } : { book: 0, role: 'excluded' as Role, share: 0 },
+    ]),
+  );
+}
 
-export const pick = (id: string, slotLevel = 0, book = 4): Pick => ({ id, book, slotLevel });
+export const pick = (id: string, slotLevel = 0, book = 4, share = 100): Pick => ({ id, book, slotLevel, share });
 
 /** V1·V3·V4가 같이 쓰는 다섯 각인. */
 export const FIVE = ['grudge', 'adrenaline', 'keen-blunt-weapon', 'raid-captain', 'mass-increase'];

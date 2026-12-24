@@ -17,8 +17,8 @@ interface Props {
 }
 
 const PAD = { left: 52, right: 18, top: 28, bottom: 46 };
-const MAX_PLOT_HEIGHT = 420;
-const MIN_PLOT_HEIGHT = 180;
+const MAX_PLOT_HEIGHT = 360;
+const MIN_PLOT_HEIGHT = 220;
 /** 눈금 사이가 이보다 좁아지지 않게 한다. */
 const MIN_TICK_GAP = 46;
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100];
@@ -178,7 +178,7 @@ export function Chart({ points, selected, current, ghost, onSelect }: Props) {
               transform={`rotate(45 ${sx(current.x)} ${sy(current.y)})`}
             />
             <text x={sx(current.x) + 10} y={sy(current.y) + 4}>
-              지금
+              내 세팅
             </text>
           </g>
         )}

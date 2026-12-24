@@ -402,159 +402,121 @@ h2 small {
   color: var(--ink3);
 }
 
-/* 가진 각인 목록의 머리글. 아래 줄(.own)의 칸 폭과 맞춘다. */
-.own-h {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-  padding-bottom: 4px;
+/* 각인 표 — 딜 각인 전부가 처음부터 깔려 있다 */
+.eng-t {
+  width: 100%;
+  margin-top: 6px;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.eng-t th {
+  padding: 4px 6px 4px 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink3);
+  text-align: left;
+}
+
+.eng-t td {
+  padding: 3px 6px 3px 0;
+  border-top: 1px solid var(--line);
+}
+
+.eng-t th:last-child,
+.eng-t td:last-child {
+  padding-right: 0;
+}
+
+.eng-t .grp td {
+  padding-top: 14px;
+  border-top: 0;
   font-size: 12.5px;
   color: var(--ink3);
 }
 
-.own-h span:first-child {
-  flex: 1;
-  padding-left: 9px;
+.eng-t .grp b {
+  margin-right: 8px;
+  font-weight: 600;
+  color: var(--gold-t);
 }
 
-.own-h .c-book {
-  width: 52px;
+.eng-t .name {
   white-space: nowrap;
 }
 
-.own-h .c-role {
-  width: 164px;
+.eng-t tr.out .name,
+.eng-t tr.out .lvl,
+.eng-t tr.out .pct {
+  opacity: 0.4;
 }
 
-.own {
-  display: flex;
+.eng-t .seg button {
+  padding: 2px 7px;
+  font-size: 12.5px;
+}
+
+.eng-t .num {
+  width: 46px;
+}
+
+.pct {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--ink2);
+}
+
+.chk {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 0;
-  border-top: 1px solid var(--line);
-}
-
-.own.dim,
-.own.out {
-  opacity: 0.45;
-}
-
-.own .pick {
-  flex: 1;
-  min-width: 0;
-}
-
-.pick {
-  position: relative;
-  display: inline-block;
-}
-
-.pick-btn {
-  width: 100%;
-  height: 28px;
-  padding: 0 8px;
-  font-size: 14px;
-  text-align: left;
+  padding: 2px 0;
+  font-size: 13.5px;
   background: none;
-  border: 1px solid transparent;
+  border: 0;
+}
+
+.chk .box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  background: var(--field);
+  border: 1px solid var(--line-strong);
   border-radius: 3px;
 }
 
-.pick-btn:hover {
-  border-color: var(--line-strong);
-}
-
-.pick-btn.add {
-  width: auto;
-  padding: 0 11px;
-  font-size: 13px;
-  background: var(--field);
-  border-color: var(--line-strong);
-}
-
-.pick-btn.add:hover {
+.chk[aria-checked='true'] .box {
+  background: var(--gold);
   border-color: var(--gold);
-  color: var(--gold-t);
 }
 
-.pick-pop {
-  position: absolute;
-  z-index: 20;
-  top: 100%;
-  left: 0;
-  width: 220px;
-  margin-top: 4px;
-  background: var(--pop);
-  border: 1px solid var(--line-strong);
+.chk[aria-checked='true'] .box::after {
+  content: '';
+  width: 8px;
+  height: 4px;
+  border-left: 2px solid var(--solid);
+  border-bottom: 2px solid var(--solid);
+  transform: translateY(-1px) rotate(-45deg);
 }
 
-.pick-q {
-  display: block;
-  width: 100%;
-  height: 30px;
-  padding: 0 9px;
-  background: var(--field);
-  border: 0;
-  border-bottom: 1px solid var(--line-strong);
-  font-size: 13.5px;
+.btn.end {
+  margin-left: auto;
 }
 
-.pick-list {
-  display: block;
-  max-height: 264px;
-  overflow-y: auto;
-}
-
-.pick-list button {
-  display: block;
-  width: 100%;
-  padding: 5px 10px;
-  font-size: 13.5px;
-  text-align: left;
-  background: none;
-  border: 0;
-}
-
-.pick-list button:hover,
-.pick-list button.on {
-  background: var(--sunk);
-  color: var(--gold-t);
-}
-
-.pick-list button.inert {
+.cap {
+  font-size: 12.5px;
   color: var(--ink3);
 }
 
-.pick-none {
-  display: block;
-  padding: 6px 10px;
-  font-size: 13px;
-  color: var(--ink3);
-}
-
-.pt {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-right: 6px;
-}
-
-.pt .num {
-  width: 42px;
-}
-
-.line.cur .lbl {
-  width: 108px;
-  font-size: 14px;
-}
-
-.line.cur .sel {
-  flex: 1;
-}
-
-/* 결과 */
+/* 결과 — 세팅을 아래로 내려도 곡선이 따라온다 */
 .results {
   padding-top: 18px;
+  position: sticky;
+  top: 0;
+  max-height: 100vh;
 }
 
 .empty {
@@ -568,6 +530,7 @@ h2 small {
 .results.grid {
   display: grid;
   grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  grid-template-rows: auto minmax(160px, 1fr);
   grid-template-areas:
     'chart detail'
     'list list';
@@ -706,7 +669,7 @@ h2 small {
 .list-box {
   grid-area: list;
   min-width: 0;
-  max-height: 440px;
+  min-height: 0;
   overflow: auto;
   border-top: 1px solid var(--line-strong);
 }
@@ -757,10 +720,6 @@ h2 small {
 .list tbody tr.on {
   background: var(--sunk);
   box-shadow: inset 2px 0 0 var(--gold);
-}
-
-.list tbody tr.pin {
-  cursor: default;
 }
 
 .list tbody tr.pin td {
@@ -907,8 +866,18 @@ h2 small {
 
 /* 좁은 화면 */
 @media (max-width: 1400px) {
+  .results {
+    position: static;
+    max-height: none;
+  }
+
+  .list-box {
+    max-height: 440px;
+  }
+
   .results.grid {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
     grid-template-areas:
       'chart'
       'detail'

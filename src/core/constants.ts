@@ -16,6 +16,8 @@ export const POINT_MAX = 16;
 /** 공격·이동 속도 증가량 상한 %. */
 export const SPEED_CAP = 40;
 export const BASE_CRIT_DAMAGE = 200;
+/** 서포터가 주는 공격·이동 속도 %. */
+export const SUPPORT_SPEED = 9;
 
 export const SLOT_COUNT = 5;
 export const SLOT_MAX = 7;
