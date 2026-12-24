@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate } from './calc';
 import { ENGRAVING_BY_ID, engravingValue } from './engravings';
-import { FIVE, critLink, fixed, pick, preset, specLink, speedRows } from './fixtures';
+import { FIVE, NO_BUFFS, critLink, fixed, pick, preset, specLink, speedRows } from './fixtures';
 import type { Metrics } from './types';
 
 function close(actual: Metrics, expected: Partial<Metrics>) {
@@ -82,13 +82,30 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     expect(hit(pick('grudge', 0, 4, 0))).toBeCloseTo(base, 12);
   });
 
-  it('만찬과 서포터의 공격·이동 속도', () => {
-    const cand = { points: { crit: 16, spec: 0, swift: 8, prow: 8 }, pet: 'crit' as const, picks: [pick('raid-captain')] };
+  it('버프 — 만찬 · 서포터 · 치명타 시너지', () => {
+    const cand = { points: { crit: 16, spec: 0, swift: 8, prow: 8 }, pet: 'crit' as const, picks: [pick('raid-captain'), pick('adrenaline')] };
     const plain = evaluate(preset({}), cand);
-    const buffed = evaluate(preset({ buffs: { feast: 5, support: true } }), cand);
-    expect(buffed.atk - plain.atk).toBeCloseTo(14, 9);
-    expect(buffed.move - plain.move).toBeCloseTo(14, 9);
-    expect(evaluate(preset({ buffs: { feast: 6, support: false } }), cand).move - plain.move).toBeCloseTo(6, 9);
+    const withBuffs = (buffs: Partial<typeof NO_BUFFS>) => evaluate(preset({ buffs: { ...NO_BUFFS, ...buffs } }), cand);
+
+    // 만찬과 파티 서포터: 공격·이동 속도만.
+    const party = withBuffs({ feast: 5, support: 'party' });
+    expect(party.atk - plain.atk).toBeCloseTo(14, 9);
+    expect(party.move - plain.move).toBeCloseTo(14, 9);
+    expect(party.critRate).toBeCloseTo(plain.critRate, 9);
+    expect(withBuffs({ feast: 6 }).move - plain.move).toBeCloseTo(6, 9);
+
+    // 에아달린: 공속 20 · 이속 10 · 치명타 저항 −9. 시너지와 겹쳐도 9%다.
+    const eadalin = withBuffs({ support: 'eadalin' });
+    expect(eadalin.atk - plain.atk).toBeCloseTo(20, 9);
+    expect(eadalin.move - plain.move).toBeCloseTo(10, 9);
+    expect(eadalin.critRate - plain.critRate).toBeCloseTo(9, 9);
+    expect(withBuffs({ support: 'eadalin', critSynergy: true }).critRate).toBeCloseTo(eadalin.critRate, 9);
+    expect(withBuffs({ critSynergy: true }).critRate - plain.critRate).toBeCloseTo(9, 9);
+
+    // 아자키엘: 공이속 10 · 공격력 7(아드레날린의 5.4와 같은 묶음이라 더해진다).
+    const azakiel = withBuffs({ support: 'azakiel' });
+    expect(azakiel.atk - plain.atk).toBeCloseTo(10, 9);
+    expect(azakiel.attack).toBeCloseTo(1 + (5.4 + 7) / 100, 9);
   });
 
   it('각인 수치 — 유물 단계는 4등분, 칸 단계는 게임 툴팁의 표', () => {

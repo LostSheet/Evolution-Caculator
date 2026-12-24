@@ -1,4 +1,4 @@
-import type { Stat } from './types';
+import type { Stat, Supporter } from './types';
 
 /** 치명 1당 치명타 적중률 %. */
 export const CRIT_PER_STAT = 0.03579099;
@@ -16,8 +16,23 @@ export const POINT_MAX = 16;
 /** 공격·이동 속도 증가량 상한 %. */
 export const SPEED_CAP = 40;
 export const BASE_CRIT_DAMAGE = 200;
-/** 서포터가 주는 공격·이동 속도 %. */
-export const SUPPORT_SPEED = 9;
+/** 치명타 저항 감소 시너지가 올려 주는 치명타 적중률 %. */
+export const CRIT_SYNERGY = 9;
+
+/**
+ * 서포터가 주는 것 가운데 특성·각인의 순위를 바꾸는 것만.
+ *
+ * - 파티 서포터(바드 · 도화가 · 홀리나이트 · 발키리): 2부에서 넷 다 같은 지원 효과를 받았다 —
+ *   전투 중 3분간 공격 및 이동 속도 9%. 사실상 늘 걸려 있다.
+ * - 동료 에아달린 '찬란한 축복': 40초간 공격 속도 20% · 이동 속도 10%, 치명타 저항 9% 감소(재사용 17초).
+ * - 동료 아자키엘 '천공의 율법': 36초간 공격·이동 속도 10%, 딜러의 공격력 7%(재사용 12초).
+ */
+export const SUPPORTERS: Record<Supporter, { label: string; atk: number; move: number; attack: number; crit: boolean }> = {
+  none: { label: '없음', atk: 0, move: 0, attack: 0, crit: false },
+  party: { label: '파티 서포터', atk: 9, move: 9, attack: 0, crit: false },
+  eadalin: { label: '동료 에아달린', atk: 20, move: 10, attack: 0, crit: true },
+  azakiel: { label: '동료 아자키엘', atk: 10, move: 10, attack: 7, crit: false },
+};
 
 export const SLOT_COUNT = 5;
 export const SLOT_MAX = 7;

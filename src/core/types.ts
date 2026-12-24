@@ -30,12 +30,16 @@ export interface EngravingSetting {
   share: number;
 }
 
-/** 레이드에서 흔히 받는 공격·이동 속도. */
+export type Supporter = 'none' | 'party' | 'eadalin' | 'azakiel';
+
+/** 레이드에서 받는 버프. */
 export interface Buffs {
   /** 만찬의 공격·이동 속도 %. */
   feast: 0 | 5 | 6;
-  /** 서포터의 공격·이동 속도 9%. */
-  support: boolean;
+  /** 같이 가는 서포터 — 파티의 서포터 직업이거나 동료 모드의 동료. */
+  support: Supporter;
+  /** 치명타 저항 감소 9%(치명타 시너지). 같은 효과끼리는 겹치지 않아, 에아달린이 주는 것과 하나로 센다. */
+  critSynergy: boolean;
 }
 
 export type Slots = [number, number, number, number, number];

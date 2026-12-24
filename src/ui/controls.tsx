@@ -165,9 +165,9 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: bo
 }
 
 /** 네모 체크. 라벨이 단추 안에 같이 든다. */
-export function Check({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
+export function Check({ on, onChange, label, disabled = false }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
   return (
-    <button type="button" className="chk" role="checkbox" aria-checked={on} onClick={() => onChange(!on)}>
+    <button type="button" className="chk" role="checkbox" aria-checked={on} disabled={disabled} onClick={() => onChange(!on)}>
       <span className="box" />
       {label}
     </button>

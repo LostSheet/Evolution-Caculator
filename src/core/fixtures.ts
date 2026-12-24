@@ -1,7 +1,7 @@
 // 검산용 프리셋 — SPEC.md 9장. 테스트만 읽는다.
 import { ENGRAVINGS } from './engravings';
 import { defaultPreset } from './storage';
-import type { EngravingSetting, Pick, Preset, Role, Row } from './types';
+import type { Buffs, EngravingSetting, Pick, Preset, Role, Row } from './types';
 
 let rowSeq = 0;
 const rowId = () => `row-${(rowSeq += 1)}`;
@@ -21,9 +21,11 @@ export const specLink = (bonus: number, atSpec: number, share: number | null = n
   id: rowId(), kind: 'spec', on: true, label: '', bonus, atSpec, share,
 });
 
-/** 검산값은 버프 없이 잰 것이다. 기본 프리셋의 만찬 · 서포터 속도는 꺼 둔다. */
+/** 검산값은 버프 없이 잰 것이다. 기본 프리셋의 만찬 · 서포터는 꺼 둔다. */
+export const NO_BUFFS: Buffs = { feast: 0, support: 'none', critSynergy: false };
+
 export function preset(patch: Partial<Preset>): Preset {
-  return { ...defaultPreset('검산'), buffs: { feast: 0, support: false }, ...patch };
+  return { ...defaultPreset('검산'), buffs: NO_BUFFS, ...patch };
 }
 
 /** 적은 각인만 쓰고(유물 4단계 · 비중 100) 나머지는 전부 제외한다. */

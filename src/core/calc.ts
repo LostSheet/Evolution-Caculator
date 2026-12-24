@@ -1,7 +1,8 @@
 // 후보 하나의 평가 — SPEC.md 5.3. 탐색의 안쪽 루프와 화면이 같은 core()를 쓴다.
 import {
   BASE_CRIT_DAMAGE,
-  SUPPORT_SPEED,
+  CRIT_SYNERGY,
+  SUPPORTERS,
   CDR_PER_SWIFT,
   CRIT_PER_STAT,
   DEALT_PER_PROW,
@@ -108,8 +109,14 @@ export function compile(preset: Preset): Compiled {
   const critRows: LinkedRow[] = [];
   const specRows: LinkedRow[] = [];
 
-  // 레이드에서 흔히 받는 속도 — 만찬과 서포터.
-  fixed.bothSpeed += num(preset.buffs?.feast) + (preset.buffs?.support ? SUPPORT_SPEED : 0);
+  // 레이드에서 받는 버프 — 만찬 · 서포터 · 치명타 시너지.
+  const supporter = SUPPORTERS[preset.buffs?.support] ?? SUPPORTERS.none;
+  fixed.bothSpeed += num(preset.buffs?.feast);
+  fixed.atkSpeed += supporter.atk;
+  fixed.moveSpeed += supporter.move;
+  fixed.attackPower += supporter.attack;
+  // 치명타 저항 감소는 같은 효과끼리 겹치지 않는다. 시너지와 에아달린을 다 받아도 9%다.
+  if (preset.buffs?.critSynergy || supporter.crit) fixed.critRate += CRIT_SYNERGY;
 
   for (const row of preset.rows) {
     if (!row.on) continue;

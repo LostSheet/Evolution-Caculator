@@ -1,8 +1,8 @@
-import { BOOK_MAX, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, STAT_LABEL } from '../core/constants';
+import { BOOK_MAX, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, STAT_LABEL, SUPPORTERS } from '../core/constants';
 import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, hasShare, isUsable, settingOf } from '../core/engravings';
 import { damageSlots } from '../core/search';
 import { newId } from '../core/storage';
-import type { Buffs, EngravingSetting, FixedTarget, Pet, Preset, Role, Row, Slots, SpeedSource, SpeedTarget } from '../core/types';
+import type { Buffs, EngravingSetting, FixedTarget, Pet, Preset, Role, Row, Slots, SpeedSource, SpeedTarget, Supporter } from '../core/types';
 import type { UpdatePreset } from './App';
 import { Check, LevelSelect, NumInput, Seg, Select, Switch } from './controls';
 
@@ -14,6 +14,24 @@ const PETS: readonly { value: Pet; label: string }[] = [
   { value: 'prow', label: '기량' },
   { value: 'none', label: '없음' },
 ];
+
+const SUPPORTER_OPTIONS: readonly { value: Supporter; label: string }[] = (
+  ['none', 'party', 'eadalin', 'azakiel'] as const
+).map((value) => ({ value, label: SUPPORTERS[value].label }));
+
+/** 고른 서포터가 주는 것을 값으로만 적는다. */
+function supporterText(key: Supporter): string {
+  const s = SUPPORTERS[key];
+  const parts: string[] = [];
+  if (s.atk === s.move && s.atk > 0) parts.push(`공이속 +${s.atk}%`);
+  else {
+    if (s.atk > 0) parts.push(`공속 +${s.atk}%`);
+    if (s.move > 0) parts.push(`이속 +${s.move}%`);
+  }
+  if (s.attack > 0) parts.push(`공격력 +${s.attack}%`);
+  if (s.crit) parts.push('치명타 시너지');
+  return parts.join(' · ');
+}
 
 const FEASTS: readonly { value: '0' | '5' | '6'; label: string }[] = [
   { value: '0', label: '없음' },
@@ -203,7 +221,17 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
           <Select label="펫" value={preset.pet} options={PETS} onChange={(pet) => update((p) => ({ ...p, pet }))} />
         </div>
         <div className="line">
-          <Check label="서포터 공이속 9%" on={preset.buffs.support} onChange={(support) => setBuffs({ support })} />
+          <span className="lbl">서포터</span>
+          <Select label="서포터" value={preset.buffs.support} options={SUPPORTER_OPTIONS} onChange={(support) => setBuffs({ support })} />
+          <span className="lbl n">{supporterText(preset.buffs.support)}</span>
+        </div>
+        <div className="line">
+          <Check
+            label="치명타 시너지 9%"
+            on={preset.buffs.critSynergy || SUPPORTERS[preset.buffs.support].crit}
+            disabled={SUPPORTERS[preset.buffs.support].crit}
+            onChange={(critSynergy) => setBuffs({ critSynergy })}
+          />
           <span className="lbl gap">만찬 공이속</span>
           <Seg
             label="만찬 공이속"
