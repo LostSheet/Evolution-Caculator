@@ -402,6 +402,33 @@ h2 small {
   color: var(--ink3);
 }
 
+/* 칸 다섯 — 게임의 각인 슬롯처럼 나란히 놓는다 */
+.slot-t {
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.slot-t th {
+  padding: 3px 16px 3px 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink3);
+  text-align: left;
+}
+
+.slot-t tbody th {
+  font-size: 14.5px;
+  color: var(--ink2);
+}
+
+.slot-t td {
+  padding: 3px 12px 3px 0;
+}
+
+.slot-sel {
+  width: 190px;
+}
+
 /* 각인 표 — 딜 각인 전부가 처음부터 깔려 있다 */
 .eng-t {
   width: 100%;

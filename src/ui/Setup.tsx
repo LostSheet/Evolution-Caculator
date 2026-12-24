@@ -61,11 +61,6 @@ const ROLES: readonly { value: Role; label: string }[] = [
   { value: 'excluded', label: '제외' },
 ];
 
-const MY_SLOTS: readonly { value: string; label: string }[] = [
-  { value: '', label: '—' },
-  ...Array.from({ length: SLOT_COUNT }, (_, index) => ({ value: String(index), label: String(index + 1) })),
-];
-
 /** 일부로 바꿀 때 처음 적혀 있는 딜 비중. 0이면 줄이 아무 일도 안 해서 헷갈린다. */
 const FIRST_SHARE = 30;
 
@@ -299,20 +294,56 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
           각인
           {lockedOver && <small className="warn-t">고정이 칸보다 많음</small>}
         </h2>
-        <div className="line">
-          <span className="lbl">칸 단계</span>
-          {preset.slots.map((level, index) => (
-            <LevelSelect
-              key={index}
-              label={`${index + 1}번 칸 단계`}
-              max={SLOT_MAX}
-              value={level}
-              onChange={(next) =>
-                update((p) => ({ ...p, slots: p.slots.map((was, i) => (i === index ? next : was)) as Slots }))
-              }
-            />
-          ))}
-        </div>
+        <table className="slot-t">
+          <thead>
+            <tr>
+              <th>칸</th>
+              <th>단계</th>
+              <th>내 각인</th>
+            </tr>
+          </thead>
+          <tbody>
+            {preset.slots.map((level, slot) => {
+              const here = mine?.picks.find((pick) => pick.slot === slot)?.id ?? '';
+              const elsewhere = new Set((mine?.picks ?? []).filter((pick) => pick.slot !== slot).map((pick) => pick.id));
+              const options = [
+                { value: '', label: '—' },
+                ...ENGRAVINGS.filter((item) => !elsewhere.has(item.id)).map((item) => ({ value: item.id, label: item.name })),
+              ];
+              return (
+                <tr key={slot}>
+                  <th scope="row" className="n">
+                    {slot + 1}
+                  </th>
+                  <td>
+                    <LevelSelect
+                      label={`${slot + 1}번 칸 단계`}
+                      max={SLOT_MAX}
+                      value={level}
+                      onChange={(next) =>
+                        update((p) => ({ ...p, slots: p.slots.map((was, i) => (i === slot ? next : was)) as Slots }))
+                      }
+                    />
+                  </td>
+                  <td>
+                    <Select
+                      label={`${slot + 1}번 칸의 내 각인`}
+                      className="slot-sel"
+                      value={here}
+                      options={options}
+                      onChange={(id) =>
+                        setMine((c) => {
+                          const picks = c.picks.filter((pick) => pick.slot !== slot);
+                          return { ...c, picks: id ? [...picks, { id, slot }] : picks };
+                        })
+                      }
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
         <div className="line">
           <span className="lbl">딜 아닌 각인</span>
           <LevelSelect label="딜 아닌 각인 수" max={SLOT_COUNT} value={preset.utility} onChange={(utility) => update((p) => ({ ...p, utility }))} />
@@ -325,20 +356,18 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
               <th>유물</th>
               <th>비중</th>
               <th>역할</th>
-              <th>내 칸</th>
             </tr>
           </thead>
           <tbody>
             {GROUP_ORDER.map((group) => [
               <tr key={group} className="grp">
-                <td colSpan={5}>
+                <td colSpan={4}>
                   <b>{GROUP_LABEL[group].name}</b>
                   {GROUP_LABEL[group].share}
                 </td>
               </tr>,
               ...ENGRAVINGS.filter((item) => item.group === group).map((item) => {
                 const setting = settingOf(preset.engravings, item.id);
-                const mySlot = mine?.picks.find((pick) => pick.id === item.id)?.slot;
                 return (
                   <tr key={item.id} className={isUsable(item, setting) ? '' : 'out'}>
                     <td className="name">{item.name}</td>
@@ -354,21 +383,6 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
                     </td>
                     <td>
                       <Seg label={`${item.name} 역할`} value={setting.role} options={ROLES} onChange={(role) => setEngraving(item.id, { role })} />
-                    </td>
-                    <td>
-                      <Select
-                        label={`${item.name} 내 칸`}
-                        className="lvl"
-                        value={mySlot == null ? '' : String(mySlot)}
-                        options={MY_SLOTS}
-                        onChange={(value) =>
-                          setMine((c) => {
-                            // 그 칸에 있던 각인은 비킨다.
-                            const picks = c.picks.filter((pick) => pick.id !== item.id && String(pick.slot) !== value);
-                            return { ...c, picks: value === '' ? picks : [...picks, { id: item.id, slot: Number(value) }] };
-                          })
-                        }
-                      />
                     </td>
                   </tr>
                 );
