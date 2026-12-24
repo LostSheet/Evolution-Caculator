@@ -1,4 +1,4 @@
-import { BOOK_MAX, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, STAT_LABEL, SUPPORTERS } from '../core/constants';
+import { BOOK_MAX, CRIT_HIT_SYNERGY, CRIT_SYNERGY, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, STAT_LABEL, SUPPORTERS, SYNERGY_MAX } from '../core/constants';
 import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, hasShare, isUsable, settingOf } from '../core/engravings';
 import { damageSlots } from '../core/search';
 import { newId } from '../core/storage';
@@ -160,8 +160,8 @@ const ROW_KIND_LABEL: Record<Row['kind'], string> = {
 export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset }) {
   const setRows = (change: (rows: Row[]) => Row[]) => update((p) => ({ ...p, rows: change(p.rows) }));
   const setBuffs = (patch: Partial<Buffs>) => update((p) => ({ ...p, buffs: { ...p.buffs, ...patch } }));
-  const setSynergy = (patch: Partial<Buffs['synergy']>) =>
-    update((p) => ({ ...p, buffs: { ...p.buffs, synergy: { ...p.buffs.synergy, ...patch } } }));
+  const setSynergy = (patch: Partial<Buffs['synergyCount']>) =>
+    update((p) => ({ ...p, buffs: { ...p.buffs, synergyCount: { ...p.buffs.synergyCount, ...patch } } }));
   const setEngraving = (id: string, patch: Partial<EngravingSetting>) =>
     update((p) => ({ ...p, engravings: { ...p.engravings, [id]: { ...settingOf(p.engravings, id), ...patch } } }));
 
@@ -236,17 +236,24 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
             onChange={(value) => setBuffs({ feast: Number(value) as Buffs['feast'] })}
           />
         </div>
-        <div className="line syn">
+        <div className="line">
           <span className="lbl">시너지</span>
           <span className="lbl">치적</span>
-          <NumInput label="치적 시너지" min={0} value={preset.buffs.synergy.critRate} onChange={(value) => setSynergy({ critRate: num(value) })} />
-          <span>%</span>
-          <span className="lbl">치피</span>
-          <NumInput label="치피 시너지" min={0} value={preset.buffs.synergy.critDamage} onChange={(value) => setSynergy({ critDamage: num(value) })} />
-          <span>%</span>
-          <span className="lbl">치명타 시 피해</span>
-          <NumInput label="치명타 시 피해 시너지" min={0} value={preset.buffs.synergy.critHit} onChange={(value) => setSynergy({ critHit: num(value) })} />
-          <span>%</span>
+          <LevelSelect
+            label="치적 시너지 개수"
+            max={SYNERGY_MAX}
+            value={preset.buffs.synergyCount.critRate}
+            onChange={(critRate) => setSynergy({ critRate })}
+          />
+          <span className="lbl n">개 +{preset.buffs.synergyCount.critRate * CRIT_SYNERGY}%</span>
+          <span className="lbl gap">치명타 시 피해</span>
+          <LevelSelect
+            label="치명타 시 피해 시너지 개수"
+            max={SYNERGY_MAX}
+            value={preset.buffs.synergyCount.critHit}
+            onChange={(critHit) => setSynergy({ critHit })}
+          />
+          <span className="lbl n">개 +{preset.buffs.synergyCount.critHit * CRIT_HIT_SYNERGY}%</span>
         </div>
       </div>
 
@@ -274,7 +281,7 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
             </div>
           );
         })}
-        {preset.rows.length === 0 && <p className="hint">치명타 시너지처럼 특성·각인 밖에서 오는 수치를 적습니다.</p>}
+        {preset.rows.length === 0 && <p className="hint">직업 효과처럼 특성·각인 밖에서 오는 수치를 적습니다.</p>}
         <div className="adds">
           {(['fixed', 'crit', 'speed', 'spec'] as const).map((kind) => (
             <button key={kind} type="button" className="btn" onClick={() => setRows((rows) => [...rows, newRow(kind)])}>

@@ -1,6 +1,7 @@
 // 후보 하나의 평가 — SPEC.md 5.3. 탐색의 안쪽 루프와 화면이 같은 core()를 쓴다.
 import {
   BASE_CRIT_DAMAGE,
+  CRIT_HIT_SYNERGY,
   CRIT_SYNERGY,
   SUPPORTERS,
   CDR_PER_SWIFT,
@@ -45,6 +46,8 @@ interface LinkedRow {
 
 export interface Compiled {
   fixed: Sums;
+  /** 치명타 시 피해 시너지의 배수. 자기 쪽 '치명타 시 피해'와는 더하지 않고 곱한다. */
+  synergyK: number;
   speedRows: SpeedRow[];
   critRows: LinkedRow[];
   specRows: LinkedRow[];
@@ -115,11 +118,12 @@ export function compile(preset: Preset): Compiled {
   fixed.atkSpeed += supporter.atk;
   fixed.moveSpeed += supporter.move;
   fixed.attackPower += supporter.attack;
-  // 치명타 저항 감소는 같은 효과끼리 겹치지 않는다. 시너지와 에아달린을 다 받으면 큰 쪽만 센다.
-  const synergy = preset.buffs?.synergy;
-  fixed.critRate += Math.max(num(synergy?.critRate), supporter.crit ? CRIT_SYNERGY : 0);
-  fixed.critDamage += num(synergy?.critDamage);
-  fixed.critHit += num(synergy?.critHit);
+  // 시너지는 준 사람 수로 센다. 같은 종류끼리는 더한다 — 치적 9%씩, 치명타 시 피해 8%씩.
+  // 에아달린의 치명타 저항 감소도 치적 시너지 한 개로 센다.
+  const count = preset.buffs?.synergyCount;
+  fixed.critRate += CRIT_SYNERGY * (Math.max(num(count?.critRate), 0) + (supporter.crit ? 1 : 0));
+  // 치명타 시 피해 시너지는 적에게 걸리는 효과다. 시너지끼리 더한 다음, 자기 쪽 것과는 곱한다.
+  const synergyK = 1 + (CRIT_HIT_SYNERGY * Math.max(num(count?.critHit), 0)) / 100;
 
   for (const row of preset.rows) {
     if (!row.on) continue;
@@ -143,7 +147,7 @@ export function compile(preset: Preset): Compiled {
       specRows.push({ bonus, weight: row.share == null ? 1 : shareWeight(row.share, bonus / 100), atSpec });
     }
   }
-  return { fixed, speedRows, critRows, specRows };
+  return { fixed, synergyK, speedRows, critRows, specRows };
 }
 
 /** 낀 각인들의 몫. 조건부 효과는 각인의 비중만큼만 실린다 — engravingValue 참고. */
@@ -204,7 +208,7 @@ export function core(
   const c = rate / 100;
   const m = Math.max(critDamage, 100) / 100;
   const h = Math.min(c, 1);
-  const k = 1 + (fixed.critHit + engr.critHit) / 100;
+  const k = (1 + (fixed.critHit + engr.critHit) / 100) * rows.synergyK;
   const critFactor = 1 - h + h * m * k + Math.max(c - 1, 0) * (m - 1);
 
   dealt *= 1 + (prow * DEALT_PER_PROW) / 100;

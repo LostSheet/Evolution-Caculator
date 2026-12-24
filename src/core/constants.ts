@@ -16,8 +16,12 @@ export const POINT_MAX = 16;
 /** 공격·이동 속도 증가량 상한 %. */
 export const SPEED_CAP = 40;
 export const BASE_CRIT_DAMAGE = 200;
-/** 치명타 저항 감소 시너지가 올려 주는 치명타 적중률 %. */
+/** 치적 시너지 한 개(치명타 저항 감소)가 올려 주는 치명타 적중률 %. */
 export const CRIT_SYNERGY = 9;
+/** 치명타 시 피해 시너지 한 개(치명타 공격에 받는 피해 증가) %. 2부에서도 8%다. */
+export const CRIT_HIT_SYNERGY = 8;
+/** 시너지 한 종류를 줄 수 있는 사람 수 — 파티가 넷이다. */
+export const SYNERGY_MAX = 4;
 
 /**
  * 서포터가 주는 것 가운데 특성·각인의 순위를 바꾸는 것만.

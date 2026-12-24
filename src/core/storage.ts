@@ -1,5 +1,5 @@
 // 프리셋 저장 — SPEC.md 3장. 브라우저 localStorage 한 칸에 전부 든다.
-import { BOOK_MAX, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS } from './constants';
+import { BOOK_MAX, CRIT_HIT_SYNERGY, CRIT_SYNERGY, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, SYNERGY_MAX } from './constants';
 import { ENGRAVINGS, hasShare } from './engravings';
 import type { EngravingSetting, Preset, Role, Row, Slots, Stat } from './types';
 
@@ -28,7 +28,7 @@ export function defaultPreset(name: string): Preset {
     range: { crit: [0, POINT_MAX], spec: [0, 0], swift: [0, POINT_MAX], prow: [0, POINT_MAX] },
     pet: 'auto',
     // 레이드에서는 거의 늘 받는 것들이라 켠 채로 시작한다.
-    buffs: { feast: 5, support: 'party', synergy: { critRate: 0, critDamage: 0, critHit: 0 } },
+    buffs: { feast: 5, support: 'party', synergyCount: { critRate: 0, critHit: 0 } },
     rows: [],
     slots: [0, 0, 0, 0, 0],
     // 비어 있으면 전부 기본값이다 — 상시는 후보, 조건부는 비중 0.
@@ -149,16 +149,20 @@ export function sanitizePreset(raw: unknown): Preset | null {
     // 옛 꼴은 서포터를 켬/끔으로만 들었다.
     const was = raw.buffs.support;
     const support = was === true ? 'party' : was === 'party' || was === 'eadalin' || was === 'azakiel' ? was : 'none';
-    const syn = isObject(raw.buffs.synergy) ? raw.buffs.synergy : {};
+    // 옛 꼴 둘: 치명타 시너지를 켬/끔으로(critSynergy), 또는 %로(synergy) 들었다. 준 사람 수로 옮긴다.
+    // %로 들던 치피 시너지는 버린다 — 게임에 없는 시너지다.
+    const counts = isObject(raw.buffs.synergyCount) ? raw.buffs.synergyCount : null;
+    const percents = isObject(raw.buffs.synergy) ? raw.buffs.synergy : {};
+    const fromPercent = (value: unknown, each: number) => int(Math.round(finite(value, 0) / each), 0, SYNERGY_MAX, 0);
     preset.buffs = {
       feast,
       support,
-      synergy: {
-        // 옛 꼴은 치명타 시너지를 켬/끔으로만 들었다.
-        critRate: finite(syn.critRate, raw.buffs.critSynergy === true ? 9 : 0),
-        critDamage: finite(syn.critDamage, 0),
-        critHit: finite(syn.critHit, 0),
-      },
+      synergyCount: counts
+        ? { critRate: int(counts.critRate, 0, SYNERGY_MAX, 0), critHit: int(counts.critHit, 0, SYNERGY_MAX, 0) }
+        : {
+            critRate: raw.buffs.critSynergy === true ? 1 : fromPercent(percents.critRate, CRIT_SYNERGY),
+            critHit: fromPercent(percents.critHit, CRIT_HIT_SYNERGY),
+          },
     };
   }
   if (Array.isArray(raw.rows)) preset.rows = raw.rows.map(sanitizeRow).filter((row): row is Row => row !== null);

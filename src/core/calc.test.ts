@@ -94,22 +94,30 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     expect(party.critRate).toBeCloseTo(plain.critRate, 9);
     expect(withBuffs({ feast: 6 }).move - plain.move).toBeCloseTo(6, 9);
 
-    // 에아달린: 공속 20 · 이속 10 · 치명타 저항 −9. 시너지와 겹쳐도 9%다.
+    // 에아달린: 공속 20 · 이속 10 · 치명타 저항 −9.
     const eadalin = withBuffs({ support: 'eadalin' });
     expect(eadalin.atk - plain.atk).toBeCloseTo(20, 9);
     expect(eadalin.move - plain.move).toBeCloseTo(10, 9);
     expect(eadalin.critRate - plain.critRate).toBeCloseTo(9, 9);
-    const syn = (critRate: number, critDamage = 0, critHit = 0) => ({ critRate, critDamage, critHit });
-    expect(withBuffs({ support: 'eadalin', synergy: syn(9) }).critRate).toBeCloseTo(eadalin.critRate, 9);
-    expect(withBuffs({ support: 'eadalin', synergy: syn(12) }).critRate - plain.critRate).toBeCloseTo(12, 9);
-    expect(withBuffs({ synergy: syn(9) }).critRate - plain.critRate).toBeCloseTo(9, 9);
+    // 시너지는 준 사람 수로 센다. 치적은 9%씩 더하고, 에아달린의 것도 한 개로 센다.
+    const syn = (critRate: number, critHit = 0) => ({ critRate, critHit });
+    expect(withBuffs({ synergyCount: syn(1) }).critRate - plain.critRate).toBeCloseTo(9, 9);
+    expect(withBuffs({ synergyCount: syn(2) }).critRate - plain.critRate).toBeCloseTo(18, 9);
+    expect(withBuffs({ support: 'eadalin', synergyCount: syn(1) }).critRate - plain.critRate).toBeCloseTo(18, 9);
 
-    // 치피 시너지는 치명타 피해에, 치명타 시 피해 시너지는 치적 100%까지만 붙는 k에 들어간다.
-    const both = withBuffs({ synergy: syn(0, 10, 8) });
-    expect(both.critDamage - plain.critDamage).toBeCloseTo(10, 9);
-    const c = Math.min(plain.critRate, 100) / 100;
-    const m = both.critDamage / 100;
-    expect(both.critFactor).toBeCloseTo(1 - c + c * m * 1.08 + Math.max(plain.critRate / 100 - 1, 0) * (m - 1), 9);
+    // 치명타 시 피해 시너지는 8%씩 더해, 치적 100%까지만 붙는 k에 들어간다. 치명타 피해는 안 건드린다.
+    const expected = (m: Metrics, k: number) => {
+      const c = Math.min(m.critRate, 100) / 100;
+      const cd = m.critDamage / 100;
+      return 1 - c + c * cd * k + Math.max(m.critRate / 100 - 1, 0) * (cd - 1);
+    };
+    const two = withBuffs({ synergyCount: syn(0, 2) });
+    expect(two.critDamage).toBeCloseTo(plain.critDamage, 9);
+    expect(two.critFactor).toBeCloseTo(expected(plain, 1.16), 9);
+
+    // 자기 쪽 '치명타 시 피해'(고정 수치 줄)와는 더하지 않고 곱한다.
+    const own = evaluate(preset({ rows: [fixed('critHit', 10)], buffs: { ...NO_BUFFS, synergyCount: syn(0, 1) } }), cand);
+    expect(own.critFactor).toBeCloseTo(expected(plain, 1.1 * 1.08), 9);
 
     // 아자키엘: 공이속 10 · 공격력 7(아드레날린의 5.4와 같은 묶음이라 더해진다).
     const azakiel = withBuffs({ support: 'azakiel' });

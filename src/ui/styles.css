@@ -315,21 +315,6 @@ h2 small {
   margin-left: 12px;
 }
 
-/* 시너지 셋이 한 줄에 들어가게 칸을 좁힌다 */
-.line.syn {
-  flex-wrap: nowrap;
-  gap: 4px;
-}
-
-.line.syn .num {
-  width: 44px;
-}
-
-.line.syn .lbl:not(:first-child) {
-  margin-left: 8px;
-  white-space: nowrap;
-}
-
 .stat-t {
   border-collapse: collapse;
   font-size: 13.5px;
