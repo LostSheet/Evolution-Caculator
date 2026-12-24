@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { compile, evaluate } from '../core/calc';
 import { BOOK_MAX, STATS, STAT_LABEL, STAT_SHORT } from '../core/constants';
 import { engravingName, engravingShort } from '../core/engravings';
@@ -6,6 +6,7 @@ import { candidateKey, damageSlots } from '../core/search';
 import type { Candidate, Metrics, Preset, Stat } from '../core/types';
 import { Chart } from './Chart';
 import { comma, percent, relative, signed, tone } from './format';
+import { useFill } from './useFill';
 import { useSearch } from './useSearch';
 
 const petLabel = (pet: Stat | 'none') => (pet === 'none' ? '없음' : STAT_LABEL[pet]);
@@ -94,6 +95,8 @@ export function Results({ preset }: { preset: Preset }) {
   // 기준은 사용자가 '기준으로'를 눌러야만 바뀐다. 점을 옮겨 다녀도 곡선과 축은 그대로다.
   const [baseKey, setBaseKey] = useState<string | null>(null);
   const [ghost, setGhost] = useState<{ hit: number; dps: number }[] | null>(null);
+  const fill = useFill();
+  const listBox = useRef<HTMLDivElement>(null);
 
   const front = useMemo(() => result?.front ?? [], [result]);
   const keys = useMemo(() => front.map((point) => candidateKey(point.cand)), [front]);
@@ -116,16 +119,28 @@ export function Results({ preset }: { preset: Preset }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [keys, selected]);
 
+  // 곡선이나 ↑/↓로 고른 줄이 목록의 보이는 범위 밖이면 목록만 움직여 보이게 한다. 페이지는 건드리지 않는다.
+  useEffect(() => {
+    const box = listBox.current;
+    const row = box?.querySelector<HTMLElement>('tbody tr.on');
+    if (!box || !row || box.scrollHeight <= box.clientHeight) return;
+    const head = box.querySelector('thead')?.getBoundingClientRect().height ?? 0;
+    const top = box.getBoundingClientRect().top + box.clientTop;
+    const at = row.getBoundingClientRect();
+    if (at.top < top + head) box.scrollTop -= top + head - at.top;
+    else if (at.bottom > top + box.clientHeight) box.scrollTop += at.bottom - (top + box.clientHeight);
+  }, [keys, selected]);
+
   if (!result) {
     return (
-      <section className="results" aria-label="결과">
+      <section ref={fill} className="results" aria-label="결과">
         <p className="empty">계산 중</p>
       </section>
     );
   }
   if (front.length === 0) {
     return (
-      <section className={`results ${busy ? 'busy' : ''}`} aria-label="결과">
+      <section ref={fill} className={`results ${busy ? 'busy' : ''}`} aria-label="결과">
         <p className="empty">조건에 맞는 세팅이 없습니다.</p>
       </section>
     );
@@ -157,7 +172,7 @@ export function Results({ preset }: { preset: Preset }) {
   }
 
   return (
-    <section className={`results grid ${busy ? 'busy' : ''}`} aria-label="결과">
+    <section ref={fill} className={`results grid ${busy ? 'busy' : ''}`} aria-label="결과">
       <div className="res-top">
         <div className="chart-box">
           <div className="bar">
@@ -182,7 +197,7 @@ export function Results({ preset }: { preset: Preset }) {
           {busy && <span className="working">계산 중</span>}
         </div>
 
-        <div className="list-box">
+        <div className="list-box" ref={listBox}>
           <table className="list">
             <thead>
               <tr>
@@ -231,92 +246,103 @@ export function Results({ preset }: { preset: Preset }) {
             기준으로
           </button>
         </h2>
-        <div className="d-grid">
-          <dl className="d-stats">
-            {STATS.map((key) => (
-              <div key={key}>
-                <dt>{STAT_LABEL[key]}</dt>
-                <dd className="n">
-                  <b>{shown.cand.points[key]}</b>
-                  <span>{comma(shown.m[key])}</span>
-                </dd>
-              </div>
-            ))}
-            <div>
-              <dt>펫</dt>
-              <dd>{petLabel(shown.cand.pet)}</dd>
-            </div>
-          </dl>
-
-          <table className="d-picks">
+        <div className="d-top">
+          <table className="d-stats">
             <thead>
               <tr>
-                <th>칸</th>
-                <th>단계</th>
-                <th>각인</th>
-                {topLevel > 0 && <th className="r">{topLevel}단계 칸의 값</th>}
+                <th>특성</th>
+                <th className="r">포인트</th>
+                <th className="r">수치</th>
               </tr>
             </thead>
             <tbody>
-              {ordered.map((pick) => {
-                const slot = placed.get(pick.id);
-                const gain = slotGain.get(pick.id);
-                return (
-                  <tr key={pick.id}>
-                    <td className="n dim">{slot != null ? slot + 1 : '—'}</td>
-                    <td className={`n ${pick.slotLevel > 0 ? '' : 'dim'}`}>{pick.slotLevel}</td>
-                    <td>
-                      {engravingName(pick.id)}
-                      {pick.book < BOOK_MAX && <small className="dim n"> 유물 {pick.book}</small>}
-                    </td>
-                    {topLevel > 0 && (
-                      <td className={`n r ${pick.slotLevel === topLevel ? 'pos' : 'dim'}`}>
-                        {gain != null ? signed(gain, 2) : ''}
-                      </td>
-                    )}
-                  </tr>
-                );
-              })}
+              {STATS.map((key) => (
+                <tr key={key}>
+                  <td>{STAT_LABEL[key]}</td>
+                  <td className="n r pts">{shown.cand.points[key]}</td>
+                  <td className="n r dim">{comma(shown.m[key])}</td>
+                </tr>
+              ))}
+              <tr>
+                <td>펫</td>
+                <td className="r" colSpan={2}>
+                  {petLabel(shown.cand.pet)}
+                </td>
+              </tr>
             </tbody>
           </table>
 
-          <dl className="d-nums">
-            <div>
-              <dt>한 방</dt>
-              <dd className={`n ${shownIsBase ? 'zero' : tone(relative(shown.m.hit, base.m.hit))}`}>
-                {shownIsBase ? '기준' : signed(relative(shown.m.hit, base.m.hit))}
-              </dd>
-            </div>
-            <div>
-              <dt>DPS</dt>
-              <dd className={`n ${shownIsBase ? 'zero' : tone(relative(shown.m.dps, base.m.dps))}`}>
-                {shownIsBase ? '기준' : signed(relative(shown.m.dps, base.m.dps))}
-              </dd>
-            </div>
-            <div>
-              <dt>치적</dt>
-              <dd className="n">{percent(shown.m.critRate)}</dd>
-            </div>
-            <div>
-              <dt>치피</dt>
-              <dd className="n">{percent(shown.m.critDamage)}</dd>
-            </div>
-            <div>
-              <dt>공속</dt>
-              <dd className={`n ${shown.m.atk < 0 ? 'neg' : ''}`}>{percent(shown.m.atk)}</dd>
-            </div>
-            <div>
-              <dt>이속</dt>
-              <dd className="n">{percent(shown.m.move)}</dd>
-            </div>
-            <div>
-              <dt>쿨감</dt>
-              <dd className="n">{percent(shown.m.cooldown)}</dd>
-            </div>
-          </dl>
+          <div className="d-picks-w">
+            <table className="d-picks">
+              <thead>
+                <tr>
+                  <th>각인</th>
+                  <th className="r">칸</th>
+                  <th className="r">단계</th>
+                  {topLevel > 0 && <th className="r">{topLevel}단계 칸의 값</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {ordered.map((pick) => {
+                  const slot = placed.get(pick.id);
+                  const gain = slotGain.get(pick.id);
+                  return (
+                    <tr key={pick.id}>
+                      <td className="name">
+                        {engravingName(pick.id)}
+                        {pick.book < BOOK_MAX && <small className="dim n"> 유물 {pick.book}</small>}
+                      </td>
+                      <td className="n r dim">{slot != null ? slot + 1 : '—'}</td>
+                      <td className={`n r ${pick.slotLevel > 0 ? '' : 'dim'}`}>{pick.slotLevel}</td>
+                      {topLevel > 0 && (
+                        <td className={`n r ${pick.slotLevel === topLevel ? 'pos' : 'dim'}`}>
+                          {gain != null ? signed(gain, 2) : ''}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        {/* 자리를 늘 차지한다 — 점을 옮길 때 아래 표가 밀리지 않게. */}
+        <dl className="d-nums">
+          <div>
+            <dt>한 방</dt>
+            <dd className={`n ${shownIsBase ? 'zero' : tone(relative(shown.m.hit, base.m.hit))}`}>
+              {shownIsBase ? '기준' : signed(relative(shown.m.hit, base.m.hit))}
+            </dd>
+          </div>
+          <div>
+            <dt>DPS</dt>
+            <dd className={`n ${shownIsBase ? 'zero' : tone(relative(shown.m.dps, base.m.dps))}`}>
+              {shownIsBase ? '기준' : signed(relative(shown.m.dps, base.m.dps))}
+            </dd>
+          </div>
+          <div>
+            <dt>치적</dt>
+            <dd className="n">{percent(shown.m.critRate)}</dd>
+          </div>
+          <div>
+            <dt>치피</dt>
+            <dd className="n">{percent(shown.m.critDamage)}</dd>
+          </div>
+          <div>
+            <dt>공속</dt>
+            <dd className={`n ${shown.m.atk < 0 ? 'neg' : ''}`}>{percent(shown.m.atk)}</dd>
+          </div>
+          <div>
+            <dt>이속</dt>
+            <dd className="n">{percent(shown.m.move)}</dd>
+          </div>
+          <div>
+            <dt>쿨감</dt>
+            <dd className="n">{percent(shown.m.cooldown)}</dd>
+          </div>
+        </dl>
+
+        {/* 고른 점 칸의 남은 높이를 다 쓴다. 칸의 높이가 고정이라, 내용이 늘어도 아래 목록은 안 밀린다. */}
         <div className="todo">
           <h3>기준과 다른 것</h3>
           {shownIsBase ? (
@@ -324,11 +350,11 @@ export function Results({ preset }: { preset: Preset }) {
           ) : todo.length === 0 ? (
             <span className="zero">같음</span>
           ) : (
-              <ul>
-                {todo.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
+            <ul>
+              {todo.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
           )}
         </div>
       </div>

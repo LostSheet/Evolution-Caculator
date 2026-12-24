@@ -92,7 +92,7 @@ button:disabled {
 }
 
 .shell {
-  padding: 28px 40px 72px;
+  padding: 28px 40px 0;
 }
 
 .wrap {
@@ -265,7 +265,11 @@ button:disabled {
   align-items: start;
 }
 
-/* 세팅 */
+/* 세팅 — 아래 여백은 여기에 둔다. 바깥(.shell)에 두면 페이지 끝에서 붙어 있던 결과 칸이 그만큼 밀려 올라간다. */
+.setup {
+  padding-bottom: 72px;
+}
+
 .sec {
   padding: 18px 0;
   border-bottom: 1px solid var(--line);
@@ -533,12 +537,13 @@ h2 small {
   color: var(--ink3);
 }
 
-/* 결과 — 세팅을 아래로 내려도 곡선이 따라온다 */
+/* 결과 — 세팅을 아래로 내려도 따라온다. 칸의 아래 끝은 늘 화면 아래 끝이고, 목록은 그 안에서 따로 스크롤한다. */
 .results {
-  padding-top: 18px;
   position: sticky;
   top: 0;
-  max-height: 100vh;
+  /* useFill이 적는다 — 칸의 위 끝에서 화면 아래 끝까지 */
+  height: var(--fill, 100vh);
+  padding: 18px 0 20px;
 }
 
 .empty {
@@ -550,14 +555,15 @@ h2 small {
 
 /* 곡선 옆에 고른 점, 그 아래에 목록. 목록은 열이 많아 폭을 다 써야 안 잘린다. */
 .results.grid {
+  /* 위쪽(곡선 · 고른 점)은 늘 이 높이다: 곡선 머리 28 + 간격 8 + 그림 354(Chart.tsx의 PLOT_HEIGHT 280 + 여백 74). */
+  --top-h: 390px;
   display: grid;
-  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
-  grid-template-rows: auto minmax(160px, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: var(--top-h) minmax(160px, 1fr);
   grid-template-areas:
     'chart detail'
     'list list';
   gap: 20px 40px;
-  align-items: start;
 }
 
 .res-top {
@@ -687,6 +693,10 @@ h2 small {
   min-width: 0;
   min-height: 0;
   overflow: auto;
+  /* 목록 끝에서 휠을 더 굴려도 페이지로 넘어가지 않는다 */
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
   border-top: 1px solid var(--line-strong);
 }
 
@@ -776,87 +786,107 @@ h2 small {
   color: var(--ink3);
 }
 
-/* 고른 점 */
+/* 고른 점 — 높이가 고정이다(.results.grid의 --top-h) */
 .detail {
   grid-area: detail;
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .detail h2 {
   min-height: 28px;
 }
 
-.d-grid {
+/* 특성 표와 각인 표. 둘 다 숫자가 많아, 세로선으로 가르고 저마다 머리줄을 둔다. */
+.d-top {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 16px 40px;
-  align-items: start;
 }
 
-.detail dl {
-  margin: 0;
-}
-
-.detail dl > div {
-  display: flex;
-  align-items: baseline;
-  gap: 14px;
-  padding: 3px 0;
-}
-
-.detail dt {
-  width: 40px;
-  font-size: 13px;
-  color: var(--ink2);
-}
-
-.detail dd {
-  margin: 0;
-  font-size: 15px;
-}
-
-.d-stats dd b {
-  display: inline-block;
-  width: 26px;
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--gold-t);
-}
-
-.d-stats dd span {
-  color: var(--ink2);
-}
-
-.d-nums {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: repeat(2, max-content);
-  column-gap: 40px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.d-picks {
+.d-top table {
   border-collapse: collapse;
   font-size: 14.5px;
 }
 
-.d-picks th {
-  padding: 0 16px 4px 0;
+.d-top th {
+  height: 22px;
+  padding: 0 0 0 12px;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--ink3);
   text-align: left;
+  vertical-align: top;
   white-space: nowrap;
 }
 
-.d-picks td {
-  padding: 3px 16px 3px 0;
+/* 두 표의 줄 높이를 맞춘다 — 옆 표와 줄이 어긋나지 않게 */
+.d-top td {
+  height: 28px;
+  padding: 0 0 0 12px;
+  white-space: nowrap;
 }
 
-.d-picks .r {
-  padding-right: 0;
+.d-top th:first-child,
+.d-top td:first-child {
+  padding-left: 0;
+}
+
+.d-top .r {
   text-align: right;
+}
+
+.d-stats .pts {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--gold-t);
+}
+
+.d-picks-w {
+  min-width: 0;
+  margin-left: 18px;
+  padding-left: 18px;
+  border-left: 1px solid var(--line-strong);
+}
+
+.d-picks {
+  width: 100%;
+}
+
+/* 이름 열이 남는 폭을 다 받고, 모자라면 말줄임 */
+.d-picks .name {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.d-nums {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  column-gap: 16px;
+  margin: 14px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.d-nums > div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.d-nums dt {
+  width: 32px;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.d-nums dd {
+  margin: 0;
+  font-size: 15px;
 }
 
 .dim {
@@ -865,14 +895,18 @@ h2 small {
 }
 
 .todo {
-  margin-top: 16px;
-  padding-top: 14px;
+  /* 고른 점 칸의 남은 높이를 다 쓴다. 넘치면 이 안에서만 스크롤한다. */
+  flex: 1;
+  min-height: 0;
+  margin-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
   display: flex;
   align-items: baseline;
   gap: 16px;
-  /* 두 줄 몫을 늘 잡아 둔다. 내용이 생겼다 없어져도 아래 표가 안 움직인다. */
-  min-height: 62px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .todo h3 {
@@ -886,18 +920,18 @@ h2 small {
 .todo ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 20px;
+  gap: 3px 18px;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: 14.5px;
+  font-size: 14px;
 }
 
-/* 좁은 화면 */
+/* 좁은 화면 — 곡선 · 고른 점 · 목록을 세로로 쌓고, 붙이지 않는다 */
 @media (max-width: 1400px) {
   .results {
     position: static;
-    max-height: none;
+    height: auto;
   }
 
   .list-box {
@@ -912,11 +946,21 @@ h2 small {
       'detail'
       'list';
   }
+
+  .detail {
+    display: block;
+  }
+
+  /* 높이를 못 박으니 세 줄 몫을 잡아 둔다 */
+  .todo {
+    min-height: 88px;
+    overflow-y: visible;
+  }
 }
 
 @media (max-width: 1100px) {
   .shell {
-    padding: 20px 20px 56px;
+    padding: 20px 20px 0;
   }
 
   .cols {
@@ -924,4 +968,11 @@ h2 small {
     gap: 0;
   }
 
+  .setup {
+    padding-bottom: 0;
+  }
+
+  .results {
+    padding-bottom: 56px;
+  }
 }

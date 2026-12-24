@@ -18,8 +18,8 @@ interface Props {
 }
 
 const PAD = { left: 52, right: 18, top: 28, bottom: 46 };
-const MAX_PLOT_HEIGHT = 360;
-const MIN_PLOT_HEIGHT = 220;
+/** 그림 칸의 높이. 늘 이 높이다 — 기준이나 조건이 바뀌어도 아래 목록이 움직이지 않게. styles.css의 --top-h와 맞춘다. */
+const PLOT_HEIGHT = 280;
 /** 눈금 사이가 이보다 좁아지지 않게 한다. */
 const MIN_TICK_GAP = 46;
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100];
@@ -38,7 +38,7 @@ const tickLabel = (value: number, step: number): string => (value === 0 ? '0' : 
  * 한 방 × DPS 곡선.
  *
  * 가로 1%와 세로 1%의 화면 길이가 같다 — 눈금 단위 하나(unit)로 두 축을 다 그린다.
- * 그림 칸이 남으면 범위를 넓혀 채울 뿐 단위는 따로 늘이지 않는다.
+ * 그림 칸의 크기는 늘 같다. 칸이 남는 쪽은 범위를 넓혀 채울 뿐 단위는 따로 늘이지 않는다.
  */
 export function Chart({ points, selected, base, ghost, onSelect }: Props) {
   const box = useRef<HTMLDivElement>(null);
@@ -61,25 +61,20 @@ export function Chart({ points, selected, base, ghost, onSelect }: Props) {
     let y1 = Math.max(...all.map((p) => p.y)) + 1;
 
     const plotWidth = width - PAD.left - PAD.right;
-    const unit = Math.min(plotWidth / (x1 - x0), MAX_PLOT_HEIGHT / (y1 - y0));
+    const unit = Math.min(plotWidth / (x1 - x0), PLOT_HEIGHT / (y1 - y0));
 
-    let plotHeight = (y1 - y0) * unit;
-    if (plotHeight < MIN_PLOT_HEIGHT) {
-      const extra = (MIN_PLOT_HEIGHT / unit - (y1 - y0)) / 2;
-      y0 -= extra;
-      y1 += extra;
-      plotHeight = MIN_PLOT_HEIGHT;
-    }
-    const spare = plotWidth / unit - (x1 - x0);
-    if (spare > 0) {
-      x0 -= spare / 2;
-      x1 += spare / 2;
-    }
+    const spareY = PLOT_HEIGHT / unit - (y1 - y0);
+    y0 -= spareY / 2;
+    y1 += spareY / 2;
+    const spareX = plotWidth / unit - (x1 - x0);
+    x0 -= spareX / 2;
+    x1 += spareX / 2;
 
     const step = TICK_STEPS.find((candidate) => candidate * unit >= MIN_TICK_GAP) ?? 100;
     return {
-      x0, x1, y0, y1, unit, step, plotWidth, plotHeight,
-      height: plotHeight + PAD.top + PAD.bottom,
+      x0, x1, y0, y1, unit, step, plotWidth,
+      plotHeight: PLOT_HEIGHT,
+      height: PLOT_HEIGHT + PAD.top + PAD.bottom,
       sx: (x: number) => PAD.left + (x - x0) * unit,
       sy: (y: number) => PAD.top + (y1 - y) * unit,
     };
