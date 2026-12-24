@@ -160,7 +160,16 @@ const ROW_KIND_LABEL: Record<Row['kind'], string> = {
   spec: '특화 연동',
 };
 
-export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset }) {
+export function Setup({
+  preset,
+  update,
+  setBook,
+}: {
+  preset: Preset;
+  update: UpdatePreset;
+  /** 유물 단계는 프리셋이 아니라 전체의 것이라 따로 받는다. */
+  setBook: (id: string, book: number) => void;
+}) {
   const setRows = (change: (rows: Row[]) => Row[]) => update((p) => ({ ...p, rows: change(p.rows) }));
   const setBuffs = (patch: Partial<Buffs>) => update((p) => ({ ...p, buffs: { ...p.buffs, ...patch } }));
   const setSynergy = (patch: Partial<Buffs['synergyCount']>) =>
@@ -322,7 +331,7 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
           <thead>
             <tr>
               <th>각인</th>
-              <th>유물</th>
+              <th>유물(공용)</th>
               <th>비중</th>
               <th>역할</th>
             </tr>
@@ -341,7 +350,7 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
                   <tr key={item.id} className={isUsable(item, setting) ? '' : 'out'}>
                     <td className="name">{item.name}</td>
                     <td>
-                      <LevelSelect label={`${item.name} 유물 단계`} max={BOOK_MAX} value={setting.book} onChange={(book) => setEngraving(item.id, { book })} />
+                      <LevelSelect label={`${item.name} 유물 단계`} max={BOOK_MAX} value={setting.book} onChange={(book) => setBook(item.id, book)} />
                     </td>
                     <td>
                       {hasShare(item) && (

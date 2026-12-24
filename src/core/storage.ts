@@ -1,6 +1,6 @@
 // 프리셋 저장 — SPEC.md 3장. 브라우저 localStorage 한 칸에 전부 든다.
 import { BOOK_MAX, CRIT_HIT_SYNERGY, CRIT_SYNERGY, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, SYNERGY_MAX } from './constants';
-import { ENGRAVINGS, hasShare } from './engravings';
+import { ENGRAVINGS, defaultSetting, hasShare } from './engravings';
 import type { EngravingSetting, Preset, Role, Row, Slots, Stat } from './types';
 
 const KEY = 'arkcalc.v3';
@@ -12,6 +12,11 @@ export interface Store {
   version: 1;
   activeId: string;
   theme: Theme;
+  /**
+   * 각인마다의 유물 단계. 유물 각인서는 계정 전체가 같이 쓰므로 프리셋이 아니라 여기에 한 벌만 둔다.
+   * 프리셋의 engravings[id].book은 늘 이 값을 따른다(withBooks) — 계산은 프리셋만 보면 된다.
+   */
+  books: Record<string, number>;
   presets: Preset[];
 }
 
@@ -36,6 +41,28 @@ export function defaultPreset(name: string): Preset {
     utility: 0,
     cond: { critMin: null, atkMin: null, moveMin: null },
   };
+}
+
+/** 프리셋의 유물 단계를 공용 값에 맞춘다. 역할과 비중은 프리셋의 것 그대로다. */
+export function withBooks(preset: Preset, books: Readonly<Record<string, number>>): Preset {
+  const engravings: Record<string, EngravingSetting> = {};
+  for (const def of ENGRAVINGS) {
+    const own = preset.engravings[def.id];
+    const book = books[def.id] ?? 0;
+    // 아무것도 안 건드린 각인은 비워 둔다 — 없으면 기본값으로 읽는다.
+    if (!own && book === 0) continue;
+    engravings[def.id] = { ...(own ?? defaultSetting()), book };
+  }
+  return { ...preset, engravings };
+}
+
+/** 공용 유물 단계가 없던 때의 저장분에서 뽑는다. 각인서는 줄어들지 않으니 프리셋들 가운데 가장 높은 값을 쓴다. */
+function booksFrom(presets: readonly Preset[]): Record<string, number> {
+  const books: Record<string, number> = {};
+  for (const def of ENGRAVINGS) {
+    books[def.id] = Math.max(0, ...presets.map((preset) => preset.engravings[def.id]?.book ?? 0));
+  }
+  return books;
 }
 
 /** 겹치지 않는 이름. `새 프리셋`, `새 프리셋 2`, … */
@@ -179,7 +206,24 @@ export function sanitizePreset(raw: unknown): Preset | null {
 
 function freshStore(): Store {
   const preset = defaultPreset('새 프리셋');
-  return { version: 1, activeId: preset.id, theme: 'dark', presets: [preset] };
+  return { version: 1, activeId: preset.id, theme: 'dark', books: {}, presets: [preset] };
+}
+
+/** 저장분을 읽어 쓸 수 있는 꼴로 만든다. 못 쓰는 모양이면 던진다. */
+export function readStore(parsed: unknown): Store {
+  if (!isObject(parsed) || !Array.isArray(parsed.presets)) throw new Error('모양이 다르다');
+  const read = parsed.presets.map(sanitizePreset).filter((preset): preset is Preset => preset !== null);
+  if (read.length === 0) throw new Error('프리셋이 없다');
+  let books: Record<string, number>;
+  if (isObject(parsed.books)) {
+    books = {};
+    for (const def of ENGRAVINGS) books[def.id] = int(parsed.books[def.id], 0, BOOK_MAX, 0);
+  } else {
+    books = booksFrom(read);
+  }
+  const presets = read.map((preset) => withBooks(preset, books));
+  const activeId = presets.some((preset) => preset.id === parsed.activeId) ? text(parsed.activeId) : presets[0].id;
+  return { version: 1, activeId, theme: parsed.theme === 'light' ? 'light' : 'dark', books, presets };
 }
 
 export function loadStore(): Store {
@@ -191,12 +235,7 @@ export function loadStore(): Store {
   }
   if (!raw) return freshStore();
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!isObject(parsed) || !Array.isArray(parsed.presets)) throw new Error('모양이 다르다');
-    const presets = parsed.presets.map(sanitizePreset).filter((preset): preset is Preset => preset !== null);
-    if (presets.length === 0) throw new Error('프리셋이 없다');
-    const activeId = presets.some((preset) => preset.id === parsed.activeId) ? text(parsed.activeId) : presets[0].id;
-    return { version: 1, activeId, theme: parsed.theme === 'light' ? 'light' : 'dark', presets };
+    return readStore(JSON.parse(raw));
   } catch {
     // 못 읽는 것을 덮어쓰지 않고 옆에 옮겨 둔다.
     try {

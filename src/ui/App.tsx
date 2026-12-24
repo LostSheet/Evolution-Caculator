@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { clonePreset, defaultPreset, loadStore, saveStore, uniqueName, type Store, type Theme } from '../core/storage';
+import { clonePreset, defaultPreset, loadStore, saveStore, uniqueName, withBooks, type Store, type Theme } from '../core/storage';
 import type { Preset } from '../core/types';
 import { Seg } from './controls';
 import { Results } from './Results';
@@ -37,6 +37,14 @@ export function App() {
     }));
   }, []);
 
+  // 유물 단계는 계정 전체가 같이 쓴다. 한 곳에서 바꾸면 모든 프리셋이 따라간다.
+  const setBook = useCallback((id: string, book: number) => {
+    setStore((prev) => {
+      const books = { ...prev.books, [id]: book };
+      return { ...prev, books, presets: prev.presets.map((item) => withBooks(item, books)) };
+    });
+  }, []);
+
   const select = (id: string) => {
     setConfirmDelete(false);
     setRenaming(null);
@@ -47,7 +55,7 @@ export function App() {
     setConfirmDelete(false);
     setRenaming(null);
     setStore((prev) => {
-      const next = make(prev);
+      const next = withBooks(make(prev), prev.books);
       return { ...prev, presets: [...prev.presets, next], activeId: next.id };
     });
   };
@@ -151,7 +159,7 @@ export function App() {
         </header>
 
         <div className="cols">
-          <Setup preset={preset} update={update} />
+          <Setup preset={preset} update={update} setBook={setBook} />
           <Results key={preset.id} preset={preset} />
         </div>
       </div>
