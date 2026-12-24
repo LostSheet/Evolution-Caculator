@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate } from './calc';
+import { ENGRAVING_BY_ID, engravingValue } from './engravings';
 import { FIVE, critLink, fixed, pick, preset, specLink, speedRows } from './fixtures';
 import type { Metrics } from './types';
 
@@ -74,6 +75,20 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     expect(evaluate(preset({ manaShare: 0 }), cand).hit / without).toBeCloseTo(1, 9);
     // 다른 각인은 비중과 무관하다.
     expect(evaluate(preset({ manaShare: 0 }), { ...cand, picks: [pick('grudge')] }).hit).toBeCloseTo(without, 12);
+  });
+
+  it('각인 수치 — 유물 단계는 4등분, 칸 단계는 게임 툴팁의 표', () => {
+    const value = (id: string, index: number, book: number, slot: number) =>
+      engravingValue(ENGRAVING_BY_ID.get(id)!.effects[index], book, slot);
+    expect(value('grudge', 0, 2, 5)).toBeCloseTo(19.5 + 3.75, 9);
+    expect(value('cursed-doll', 0, 4, 7)).toBeCloseTo(22.25, 9); // 툴팁의 최종 적용 효과
+    expect(value('hit-master', 0, 2, 7)).toBeCloseTo(20.75, 9); // 툴팁의 최종 적용 효과
+    expect(value('ambush-master', 0, 4, 3)).toBeCloseTo(22.6 + 2.05, 9);
+    expect(value('keen-blunt-weapon', 0, 0, 1)).toBeCloseTo(44 + 1.9, 9);
+    expect(value('raid-captain', 0, 4, 7)).toBeCloseTo(48 + 13.15, 9);
+    expect(value('adrenaline', 0, 0, 4)).toBeCloseTo((0.9 + 0.48) * 6, 9); // 공격력, 6중첩
+    expect(value('adrenaline', 1, 3, 7)).toBeCloseTo(18.5, 9); // 치적은 칸 강화와 무관
+    expect(value('precise-dagger', 0, 1, 0)).toBeCloseTo(18.75, 9);
   });
 
   it('끈 줄은 없는 것으로 친다', () => {

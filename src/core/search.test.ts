@@ -87,8 +87,8 @@ describe('탐색과 프론티어 (SPEC 9장)', () => {
 
     expect(alloc(result.front[27])).toBe('치13 특0 신16 기3 · swift');
     expect(picks(result.front[27])).toBe('돌대⁷ 아드⁷ 예둔 원한 질증');
-    expect(ratio(27)[0]).toBeCloseTo(0.74834, 5);
-    expect(ratio(27)[1]).toBeCloseTo(1.21526, 5);
+    expect(ratio(27)[0]).toBeCloseTo(0.74822, 5);
+    expect(ratio(27)[1]).toBeCloseTo(1.21506, 5);
 
     // 목표는 1.5초 안쪽이다. 느린 기계를 봐서 여유를 둔다.
     expect(elapsed).toBeLessThan(4000);
