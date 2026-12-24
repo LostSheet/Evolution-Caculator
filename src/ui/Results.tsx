@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { compile, evaluate } from '../core/calc';
 import { BOOK_MAX, POINT_MAX, POINT_TOTAL, STATS, STAT_LABEL, STAT_SHORT } from '../core/constants';
 import { ENGRAVING_BY_ID, engravingName, engravingShort, settingOf } from '../core/engravings';
-import { candidateKey } from '../core/search';
+import { candidateKey, damageSlots } from '../core/search';
 import type { Candidate, Current, Metrics, Preset, Stat } from '../core/types';
 import type { UpdatePreset } from './App';
 import { Chart } from './Chart';
@@ -173,6 +173,20 @@ export function Results({ preset, update }: { preset: Preset; update: UpdatePres
   const todo = currentCand && !showMine ? changes(preset, shown.cand, placed) : [];
   const ordered = [...shown.cand.picks].sort((a, b) => (placed.get(a.id) ?? 9) - (placed.get(b.id) ?? 9));
 
+  // 칸 배치의 이유 — 각인마다 "그것만 가장 높은 칸에 꽂았을 때" 한 방이 오르는 폭.
+  // 이 값이 큰 각인이 높은 칸을 받는다.
+  const topLevel = Math.max(0, ...damageSlots(preset));
+  const slotGain = new Map<string, number>();
+  if (topLevel > 0) {
+    const compiled = compile(preset);
+    const flat = shown.cand.picks.map((pick) => ({ ...pick, slotLevel: 0 }));
+    const floor = evaluate(preset, { ...shown.cand, picks: flat }, compiled).hit;
+    for (const pick of shown.cand.picks) {
+      const lifted = flat.map((item) => (item.id === pick.id ? { ...item, slotLevel: topLevel } : item));
+      slotGain.set(pick.id, relative(evaluate(preset, { ...shown.cand, picks: lifted }, compiled).hit, floor));
+    }
+  }
+
   const makeMine = () =>
     update((p) => ({
       ...p,
@@ -296,15 +310,31 @@ export function Results({ preset, update }: { preset: Preset; update: UpdatePres
           </dl>
 
           <table className="d-picks">
+            <thead>
+              <tr>
+                <th>칸</th>
+                <th>단계</th>
+                <th>각인</th>
+                {topLevel > 0 && <th className="r">{topLevel}단계 칸의 값</th>}
+              </tr>
+            </thead>
             <tbody>
               {ordered.map((pick) => {
                 const slot = placed.get(pick.id);
+                const gain = slotGain.get(pick.id);
                 return (
                   <tr key={pick.id}>
-                    <td className="n dim">{slot != null ? `${slot + 1}번 칸` : '—'}</td>
-                    <td className="n dim">{pick.slotLevel}단계</td>
-                    <td>{engravingName(pick.id)}</td>
-                    <td className="n dim">{pick.book < BOOK_MAX ? `유물 ${pick.book}` : ''}</td>
+                    <td className="n dim">{slot != null ? slot + 1 : '—'}</td>
+                    <td className={`n ${pick.slotLevel > 0 ? '' : 'dim'}`}>{pick.slotLevel}</td>
+                    <td>
+                      {engravingName(pick.id)}
+                      {pick.book < BOOK_MAX && <small className="dim n"> 유물 {pick.book}</small>}
+                    </td>
+                    {topLevel > 0 && (
+                      <td className={`n r ${pick.slotLevel === topLevel ? 'pos' : 'dim'}`}>
+                        {gain != null ? signed(gain, 2) : ''}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

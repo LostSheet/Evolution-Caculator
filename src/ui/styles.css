@@ -855,8 +855,22 @@ h2 small {
   font-size: 14.5px;
 }
 
+.d-picks th {
+  padding: 0 16px 4px 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink3);
+  text-align: left;
+  white-space: nowrap;
+}
+
 .d-picks td {
   padding: 3px 16px 3px 0;
+}
+
+.d-picks .r {
+  padding-right: 0;
+  text-align: right;
 }
 
 .dim {
