@@ -42,6 +42,8 @@ interface LinkedRow {
   weight: number;
   /** 특화 연동의 기준 특화. 치적 연동에는 안 쓴다. */
   atSpec: number;
+  /** 치적 연동만 — 이 줄이 걸리는 스킬은 늘 치명타다. */
+  always: boolean;
 }
 
 export interface Compiled {
@@ -105,12 +107,28 @@ function shareWeight(sharePercent: number, b0: number): number {
   return total > 0 ? stripped / total : 0;
 }
 
+/** 치명 기댓값 — 다중 치명타까지. c는 치적(1 = 100%), m은 치명타 피해 배수, k는 치명타 시 피해 배수. */
+function critExpect(c: number, m: number, k: number): number {
+  const h = Math.min(Math.max(c, 0), 1);
+  return 1 - h + h * m * k + Math.max(c - 1, 0) * (m - 1);
+}
+
+/**
+ * 늘 치명타인 스킬의 치명 기댓값이 보통 스킬의 몇 배인가. 치적이 100% 이상이면 1이다.
+ * 늘 치명타여도 100%를 넘긴 몫의 다중 치명타는 평소처럼 붙는다고 본다.
+ */
+function alwaysLift(c: number, m: number, k: number): number {
+  const normal = critExpect(c, m, k);
+  return normal > 0 ? critExpect(Math.max(c, 1), m, k) / normal : 1;
+}
+
 /** 프리셋의 효과 줄을 계산하기 좋은 꼴로 편다. 끈 줄은 버린다. */
 export function compile(preset: Preset): Compiled {
   const fixed = emptySums();
   const speedRows: SpeedRow[] = [];
   const critRows: LinkedRow[] = [];
   const specRows: LinkedRow[] = [];
+  const critPending: Extract<Preset['rows'][number], { kind: 'crit' }>[] = [];
 
   // 레이드에서 받는 버프 — 만찬 · 서포터 · 치명타 시너지.
   const supporter = SUPPORTERS[preset.buffs?.support] ?? SUPPORTERS.none;
@@ -136,16 +154,30 @@ export function compile(preset: Preset): Compiled {
         target: row.target === 'critRate' ? 0 : row.target === 'critDamage' ? 1 : 2,
       });
     } else if (row.kind === 'crit') {
-      const bonus = num(row.bonus);
-      const b0 = (bonus * clamp(num(row.atCrit), 0, 100)) / 100 / 100;
-      critRows.push({ bonus, weight: row.share == null ? 1 : shareWeight(row.share, b0), atSpec: 0 });
+      critPending.push(row);
     } else {
       const bonus = num(row.bonus);
       const atSpec = num(row.atSpec);
       // 기준 특화가 0이면 나눌 수 없다. 그 줄은 없는 것으로 친다.
       if (!(atSpec > 0)) continue;
-      specRows.push({ bonus, weight: row.share == null ? 1 : shareWeight(row.share, bonus / 100), atSpec });
+      specRows.push({ bonus, weight: row.share == null ? 1 : shareWeight(row.share, bonus / 100), atSpec, always: false });
     }
+  }
+  // 치적 연동. 일부 스킬이면 잰 딜 비중에서 이 줄의 효과를 걷어낸다 — 잰 때 그 스킬들은 이미 보너스를 받고 있었고,
+  // 항상 치명타라면 남들보다 치명타 기댓값도 높았다. 잰 때의 치명타 피해는 고정 줄과 버프만으로 본다.
+  const m0 = Math.max(BASE_CRIT_DAMAGE + fixed.critDamage, 100) / 100;
+  const k0 = (1 + fixed.critHit / 100) * synergyK;
+  for (const row of critPending) {
+    const bonus = num(row.bonus);
+    const always = row.always === true;
+    let weight = 1;
+    if (row.share != null) {
+      const at = Math.max(num(row.atCrit), 0);
+      const b0 = (bonus * Math.min(at, 100)) / 100 / 100;
+      const lift0 = always ? alwaysLift(at / 100, m0, k0) : 1;
+      weight = shareWeight(row.share, lift0 * (1 + b0) - 1);
+    }
+    critRows.push({ bonus, weight, atSpec: 0, always });
   }
   return { fixed, synergyK, speedRows, critRows, specRows };
 }
@@ -207,9 +239,8 @@ export function core(
   const rate = Math.max(critRate, 0);
   const c = rate / 100;
   const m = Math.max(critDamage, 100) / 100;
-  const h = Math.min(c, 1);
   const k = (1 + (fixed.critHit + engr.critHit) / 100) * rows.synergyK;
-  const critFactor = 1 - h + h * m * k + Math.max(c - 1, 0) * (m - 1);
+  const critFactor = critExpect(c, m, k);
 
   dealt *= 1 + (prow * DEALT_PER_PROW) / 100;
   dealt *= 1 + (moveCapped * (fixed.raid + engr.raid)) / 10000;
@@ -218,9 +249,12 @@ export function core(
   const critRows = rows.critRows;
   if (critRows.length > 0) {
     const reach = Math.min(rate, 100) / 100;
+    // 늘 치명타인 스킬은 치명 기댓값부터 다르다. 그 몫만 따로 곱해 준다.
+    const lift = critFactor > 0 ? critExpect(Math.max(c, 1), m, k) / critFactor : 1;
     for (let i = 0; i < critRows.length; i += 1) {
       const row = critRows[i];
-      linked *= 1 + (row.weight * row.bonus * reach) / 100;
+      const gain = (row.always ? lift : 1) * (1 + (row.bonus * reach) / 100) - 1;
+      linked *= 1 + row.weight * gain;
     }
   }
   const specRows = rows.specRows;

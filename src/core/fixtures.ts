@@ -9,8 +9,8 @@ const rowId = () => `row-${(rowSeq += 1)}`;
 export const fixed = (target: Extract<Row, { kind: 'fixed' }>['target'], value: number): Row => ({
   id: rowId(), kind: 'fixed', on: true, label: '', target, value,
 });
-export const critLink = (bonus: number, share: number | null = null, atCrit = 100): Row => ({
-  id: rowId(), kind: 'crit', on: true, label: '', bonus, share, atCrit,
+export const critLink = (bonus: number, share: number | null = null, atCrit = 100, always = false): Row => ({
+  id: rowId(), kind: 'crit', on: true, label: '', bonus, share, atCrit, always,
 });
 export const speedLink = (
   source: Extract<Row, { kind: 'speed' }>['source'],

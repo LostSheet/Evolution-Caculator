@@ -75,7 +75,7 @@ function sanitizeRow(raw: unknown): Row | null {
     return { ...head, kind: 'fixed', target, value: finite(raw.value, 0) };
   }
   if (raw.kind === 'crit') {
-    return { ...head, kind: 'crit', bonus: finite(raw.bonus, 0), share: nullable(raw.share), atCrit: finite(raw.atCrit, 100) };
+    return { ...head, kind: 'crit', bonus: finite(raw.bonus, 0), share: nullable(raw.share), atCrit: finite(raw.atCrit, 100), always: raw.always === true };
   }
   if (raw.kind === 'speed') {
     const targets = ['critRate', 'critDamage', 'dealt'] as const;

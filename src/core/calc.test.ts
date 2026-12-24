@@ -82,6 +82,35 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     expect(hit(pick('grudge', 0, 4, 0))).toBeCloseTo(base, 12);
   });
 
+  it('항상 치명타 — 그 줄이 걸리는 스킬은 치적과 관계없이 터진다', () => {
+    const cand = { points: { crit: 8, spec: 0, swift: 0, prow: 16 }, pet: 'none' as const, picks: [] };
+    const run = (...rows: ReturnType<typeof fixed>[]) => evaluate(preset({ rows: [fixed('critDamage', -60), ...rows] }), cand);
+    const plain = run();
+    const c = plain.critRate / 100;
+    const m = plain.critDamage / 100;
+    expect(m).toBeCloseTo(1.4, 9);
+    expect(c).toBeGreaterThan(0.2);
+    expect(c).toBeLessThan(0.5);
+
+    // 보통 스킬의 기댓값은 1 + c(m − 1), 늘 터지는 스킬은 m. 치적 1%당 0.7%는 거기에 곱해진다.
+    const lift = m / (1 + c * (m - 1));
+    expect(run(critLink(0, null, 100, true)).hit / plain.hit).toBeCloseTo(lift, 9);
+    expect(run(critLink(70, null, 100, true)).hit / plain.hit).toBeCloseTo(lift * (1 + 0.7 * c), 9);
+    // 체크를 끄면 보너스만 남는다.
+    expect(run(critLink(70)).hit / plain.hit).toBeCloseTo(1 + 0.7 * c, 9);
+
+    // 일부 스킬: 지금 치적에서 잰 딜 비중 60%라면, 효과를 걷어낸 몫은 그보다 작다. 넣고 다시 재면 60%로 돌아와야 한다.
+    const gain = lift * (1 + 0.7 * c);
+    const part = run(critLink(70, 60, plain.critRate, true)).hit / plain.hit;
+    expect(part).toBeCloseTo(1 / (1 - 0.6 + 0.6 / gain), 9);
+    const weight = (part - 1) / (gain - 1);
+    expect((weight * gain) / (1 - weight + weight * gain)).toBeCloseTo(0.6, 9);
+
+    // 치적이 100%를 넘으면 늘 터지는 것과 차이가 없다.
+    const over = (...rows: ReturnType<typeof fixed>[]) => evaluate(preset({ rows: [fixed('critRate', 100), ...rows] }), cand).hit;
+    expect(over(critLink(70, 60, 120, true))).toBeCloseTo(over(critLink(70, 60, 120)), 9);
+  });
+
   it('버프 — 만찬 · 서포터 · 치명타 시너지', () => {
     const cand = { points: { crit: 16, spec: 0, swift: 8, prow: 8 }, pet: 'crit' as const, picks: [pick('raid-captain'), pick('adrenaline')] };
     const plain = evaluate(preset({}), cand);

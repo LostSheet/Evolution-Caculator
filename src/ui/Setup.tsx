@@ -4,7 +4,7 @@ import { damageSlots } from '../core/search';
 import { newId } from '../core/storage';
 import type { Buffs, EngravingSetting, FixedTarget, Pet, Preset, Role, Row, Slots, SpeedSource, SpeedTarget, Supporter } from '../core/types';
 import type { UpdatePreset } from './App';
-import { LevelSelect, NumInput, Seg, Select, Switch } from './controls';
+import { Check, LevelSelect, NumInput, Seg, Select, Switch } from './controls';
 
 const PETS: readonly { value: Pet; label: string }[] = [
   { value: 'auto', label: '자동' },
@@ -79,7 +79,7 @@ const num = (value: number | null): number => value ?? 0;
 function newRow(kind: Row['kind']): Row {
   const head = { id: newId(), on: true, label: '' };
   if (kind === 'fixed') return { ...head, kind, target: 'critRate', value: 0 };
-  if (kind === 'crit') return { ...head, kind, bonus: 0, share: null, atCrit: 100 };
+  if (kind === 'crit') return { ...head, kind, bonus: 0, share: null, atCrit: 100, always: false };
   if (kind === 'speed') return { ...head, kind, source: 'atkSpeed', ratio: 0, target: 'critDamage' };
   return { ...head, kind, bonus: 0, atSpec: 1676, share: null };
 }
@@ -126,6 +126,9 @@ function RowFields({ row, change }: { row: Row; change: (next: Row) => void }) {
             <span>%</span>
           </div>
         )}
+        <div className="row-f sub">
+          <Check label="항상 치명타" on={row.always} onChange={(always) => change({ ...row, always })} />
+        </div>
       </>
     );
   }

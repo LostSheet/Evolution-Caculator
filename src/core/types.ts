@@ -15,7 +15,8 @@ export type SpeedTarget = 'critRate' | 'critDamage' | 'dealt';
 
 export type Row =
   | { id: string; kind: 'fixed'; on: boolean; label: string; target: FixedTarget; value: number }
-  | { id: string; kind: 'crit'; on: boolean; label: string; bonus: number; share: number | null; atCrit: number }
+  // always — 이 줄이 걸리는 스킬은 치명타 적중률과 관계없이 늘 치명타다.
+  | { id: string; kind: 'crit'; on: boolean; label: string; bonus: number; share: number | null; atCrit: number; always: boolean }
   | { id: string; kind: 'speed'; on: boolean; label: string; source: SpeedSource; ratio: number; target: SpeedTarget }
   | { id: string; kind: 'spec'; on: boolean; label: string; bonus: number; atSpec: number; share: number | null };
 
