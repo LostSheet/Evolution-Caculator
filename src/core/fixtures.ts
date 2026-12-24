@@ -1,7 +1,7 @@
 // 검산용 프리셋 — SPEC.md 9장. 테스트만 읽는다.
 import { ENGRAVINGS } from './engravings';
 import { defaultPreset } from './storage';
-import type { Buffs, EngravingSetting, Pick, Preset, Role, Row } from './types';
+import type { Buffs, EngravingSetting, Pick, Preset, Role, Row, Stat } from './types';
 
 let rowSeq = 0;
 const rowId = () => `row-${(rowSeq += 1)}`;
@@ -17,8 +17,8 @@ export const speedLink = (
   ratio: number,
   target: Extract<Row, { kind: 'speed' }>['target'],
 ): Row => ({ id: rowId(), kind: 'speed', on: true, label: '', source, ratio, target });
-export const specLink = (bonus: number, atSpec: number, share: number | null = null): Row => ({
-  id: rowId(), kind: 'spec', on: true, label: '', bonus, atSpec, share,
+export const specLink = (bonus: number, atSpec: number, share: number | null = null, stat: Stat = 'spec'): Row => ({
+  id: rowId(), kind: 'spec', on: true, label: '', stat, bonus, atSpec, share,
 });
 
 /** 검산값은 버프 없이 잰 것이다. 기본 프리셋의 만찬 · 서포터는 꺼 둔다. */

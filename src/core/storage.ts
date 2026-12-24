@@ -115,7 +115,9 @@ function sanitizeRow(raw: unknown): Row | null {
     };
   }
   if (raw.kind === 'spec') {
-    return { ...head, kind: 'spec', bonus: finite(raw.bonus, 0), atSpec: finite(raw.atSpec, 1676), share: nullable(raw.share) };
+    // 옛 꼴에는 특성이 없다 — 특화만 받았다.
+    const stat = isStat(raw.stat) ? raw.stat : 'spec';
+    return { ...head, kind: 'spec', stat, bonus: finite(raw.bonus, 0), atSpec: finite(raw.atSpec, 1676), share: nullable(raw.share) };
   }
   return null;
 }

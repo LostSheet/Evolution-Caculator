@@ -40,8 +40,10 @@ interface LinkedRow {
   bonus: number;
   /** 일부 스킬이면 효과를 걷어낸 몫, 전체면 1. */
   weight: number;
-  /** 특화 연동의 기준 특화. 치적 연동에는 안 쓴다. */
+  /** 특성 연동의 기준 수치. 치적 연동에는 안 쓴다. */
   atSpec: number;
+  /** 특성 연동이 따라가는 특성 — 0 치명 · 1 특화 · 2 신속 · 3 기량. 치적 연동에는 안 쓴다. */
+  stat: 0 | 1 | 2 | 3;
   /** 치적 연동만 — 이 줄이 걸리는 스킬은 늘 치명타다. */
   always: boolean;
 }
@@ -160,7 +162,8 @@ export function compile(preset: Preset): Compiled {
       const atSpec = num(row.atSpec);
       // 기준 특화가 0이면 나눌 수 없다. 그 줄은 없는 것으로 친다.
       if (!(atSpec > 0)) continue;
-      specRows.push({ bonus, weight: row.share == null ? 1 : shareWeight(row.share, bonus / 100), atSpec, always: false });
+      const stat = row.stat === 'crit' ? 0 : row.stat === 'swift' ? 2 : row.stat === 'prow' ? 3 : 1;
+      specRows.push({ bonus, weight: row.share == null ? 1 : shareWeight(row.share, bonus / 100), atSpec, stat, always: false });
     }
   }
   // 치적 연동. 일부 스킬이면 잰 딜 비중에서 이 줄의 효과를 걷어낸다 — 잰 때 그 스킬들은 이미 보너스를 받고 있었고,
@@ -177,7 +180,7 @@ export function compile(preset: Preset): Compiled {
       const lift0 = always ? alwaysLift(at / 100, m0, k0) : 1;
       weight = shareWeight(row.share, lift0 * (1 + b0) - 1);
     }
-    critRows.push({ bonus, weight, atSpec: 0, always });
+    critRows.push({ bonus, weight, atSpec: 0, stat: 1, always });
   }
   return { fixed, synergyK, speedRows, critRows, specRows };
 }
@@ -260,7 +263,8 @@ export function core(
   const specRows = rows.specRows;
   for (let i = 0; i < specRows.length; i += 1) {
     const row = specRows[i];
-    linked *= 1 + (row.weight * row.bonus * spec) / row.atSpec / 100;
+    const value = row.stat === 0 ? crit : row.stat === 2 ? swift : row.stat === 3 ? prow : spec;
+    linked *= 1 + (row.weight * row.bonus * value) / row.atSpec / 100;
   }
 
   const attack = 1 + (fixed.attackPower + engr.attackPower) / 100;

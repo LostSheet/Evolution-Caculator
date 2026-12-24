@@ -82,6 +82,24 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     expect(hit(pick('grudge', 0, 4, 0))).toBeCloseTo(base, 12);
   });
 
+  it('특성 연동 — 특화가 아닌 특성도 따라간다', () => {
+    // 신속 1당 주는 피해 +0.15% → 신속 1000일 때 +150%.
+    const at = (swift: number, ...rows: ReturnType<typeof fixed>[]) =>
+      evaluate(preset({ rows }), { points: { crit: 16, spec: 0, swift, prow: 16 - swift }, pet: 'none' as const, picks: [] });
+    for (const swift of [0, 7, 16]) {
+      const plain = at(swift);
+      const value = 76 + 100 * swift;
+      expect(at(swift, specLink(150, 1000, null, 'swift')).hit / plain.hit).toBeCloseTo(1 + 0.0015 * value, 9);
+      // 일부 스킬: 기준 수치(1000)에서 잰 딜 비중 60%에서 효과를 걷어낸 몫만큼만 실린다.
+      const weight = (0.6 / 2.5) / (1 - 0.6 + 0.6 / 2.5);
+      expect(at(swift, specLink(150, 1000, 60, 'swift')).linked).toBeCloseTo(1 + weight * 0.0015 * value, 9);
+      // 다른 특성을 고르면 그 특성을 따라간다.
+      expect(at(swift, specLink(150, 1000, null, 'prow')).linked).toBeCloseTo(1 + 0.0015 * (76 + 100 * (16 - swift)), 9);
+      expect(at(swift, specLink(150, 1000, null, 'crit')).linked).toBeCloseTo(1 + 0.0015 * 1676, 9);
+      expect(at(swift, specLink(150, 1000)).linked).toBeCloseTo(1 + 0.0015 * 76, 9);
+    }
+  });
+
   it('항상 치명타 — 그 줄이 걸리는 스킬은 치적과 관계없이 터진다', () => {
     const cand = { points: { crit: 8, spec: 0, swift: 0, prow: 16 }, pet: 'none' as const, picks: [] };
     const run = (...rows: ReturnType<typeof fixed>[]) => evaluate(preset({ rows: [fixed('critDamage', -60), ...rows] }), cand);

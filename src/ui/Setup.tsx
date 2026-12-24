@@ -2,9 +2,11 @@ import { BOOK_MAX, CRIT_HIT_SYNERGY, CRIT_SYNERGY, POINT_MAX, SLOT_COUNT, SLOT_M
 import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, hasShare, isUsable, settingOf } from '../core/engravings';
 import { damageSlots } from '../core/search';
 import { newId } from '../core/storage';
-import type { Buffs, EngravingSetting, FixedTarget, Pet, Preset, Role, Row, Slots, SpeedSource, SpeedTarget, Supporter } from '../core/types';
+import type { Buffs, EngravingSetting, FixedTarget, Pet, Preset, Role, Row, Slots, SpeedSource, SpeedTarget, Stat, Supporter } from '../core/types';
 import type { UpdatePreset } from './App';
 import { Check, LevelSelect, NumInput, Seg, Select, Switch } from './controls';
+
+const LINK_STATS: readonly { value: Stat; label: string }[] = STATS.map((value) => ({ value, label: STAT_LABEL[value] }));
 
 const PETS: readonly { value: Pet; label: string }[] = [
   { value: 'auto', label: '자동' },
@@ -81,7 +83,7 @@ function newRow(kind: Row['kind']): Row {
   if (kind === 'fixed') return { ...head, kind, target: 'critRate', value: 0 };
   if (kind === 'crit') return { ...head, kind, bonus: 0, share: null, atCrit: 100, always: false };
   if (kind === 'speed') return { ...head, kind, source: 'atkSpeed', ratio: 0, target: 'critDamage' };
-  return { ...head, kind, bonus: 0, atSpec: 1676, share: null };
+  return { ...head, kind, stat: 'spec', bonus: 0, atSpec: 1676, share: null };
 }
 
 function RowFields({ row, change }: { row: Row; change: (next: Row) => void }) {
@@ -135,8 +137,8 @@ function RowFields({ row, change }: { row: Row; change: (next: Row) => void }) {
   return (
     <>
       <div className="row-f">
-        <span>특화</span>
-        <NumInput label="기준 특화" className="wide" value={row.atSpec} min={0} onChange={(atSpec) => change({ ...row, atSpec: num(atSpec) })} />
+        <Select label="따라갈 특성" value={row.stat} options={LINK_STATS} onChange={(stat) => change({ ...row, stat })} />
+        <NumInput label="기준 수치" className="wide" value={row.atSpec} min={0} onChange={(atSpec) => change({ ...row, atSpec: num(atSpec) })} />
         <span>일 때 주는 피해 +</span>
         <NumInput label="보너스" className="wide" value={row.bonus} onChange={(bonus) => change({ ...row, bonus: num(bonus) })} />
         <span>%</span>
@@ -157,7 +159,7 @@ const ROW_KIND_LABEL: Record<Row['kind'], string> = {
   fixed: '고정 수치',
   crit: '치적 연동',
   speed: '속도 연동',
-  spec: '특화 연동',
+  spec: '특성 연동',
 };
 
 export function Setup({
