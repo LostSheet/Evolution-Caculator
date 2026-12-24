@@ -115,8 +115,11 @@ export function compile(preset: Preset): Compiled {
   fixed.atkSpeed += supporter.atk;
   fixed.moveSpeed += supporter.move;
   fixed.attackPower += supporter.attack;
-  // 치명타 저항 감소는 같은 효과끼리 겹치지 않는다. 시너지와 에아달린을 다 받아도 9%다.
-  if (preset.buffs?.critSynergy || supporter.crit) fixed.critRate += CRIT_SYNERGY;
+  // 치명타 저항 감소는 같은 효과끼리 겹치지 않는다. 시너지와 에아달린을 다 받으면 큰 쪽만 센다.
+  const synergy = preset.buffs?.synergy;
+  fixed.critRate += Math.max(num(synergy?.critRate), supporter.crit ? CRIT_SYNERGY : 0);
+  fixed.critDamage += num(synergy?.critDamage);
+  fixed.critHit += num(synergy?.critHit);
 
   for (const row of preset.rows) {
     if (!row.on) continue;

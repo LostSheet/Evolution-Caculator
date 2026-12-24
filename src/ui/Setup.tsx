@@ -4,7 +4,7 @@ import { damageSlots } from '../core/search';
 import { newId } from '../core/storage';
 import type { Buffs, EngravingSetting, FixedTarget, Pet, Preset, Role, Row, Slots, SpeedSource, SpeedTarget, Supporter } from '../core/types';
 import type { UpdatePreset } from './App';
-import { Check, LevelSelect, NumInput, Seg, Select, Switch } from './controls';
+import { LevelSelect, NumInput, Seg, Select, Switch } from './controls';
 
 const PETS: readonly { value: Pet; label: string }[] = [
   { value: 'auto', label: '자동' },
@@ -29,7 +29,7 @@ function supporterText(key: Supporter): string {
     if (s.move > 0) parts.push(`이속 +${s.move}%`);
   }
   if (s.attack > 0) parts.push(`공격력 +${s.attack}%`);
-  if (s.crit) parts.push('치명타 시너지');
+  if (s.crit) parts.push('치적 시너지 9%');
   return parts.join(' · ');
 }
 
@@ -160,6 +160,8 @@ const ROW_KIND_LABEL: Record<Row['kind'], string> = {
 export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset }) {
   const setRows = (change: (rows: Row[]) => Row[]) => update((p) => ({ ...p, rows: change(p.rows) }));
   const setBuffs = (patch: Partial<Buffs>) => update((p) => ({ ...p, buffs: { ...p.buffs, ...patch } }));
+  const setSynergy = (patch: Partial<Buffs['synergy']>) =>
+    update((p) => ({ ...p, buffs: { ...p.buffs, synergy: { ...p.buffs.synergy, ...patch } } }));
   const setEngraving = (id: string, patch: Partial<EngravingSetting>) =>
     update((p) => ({ ...p, engravings: { ...p.engravings, [id]: { ...settingOf(p.engravings, id), ...patch } } }));
 
@@ -226,19 +228,25 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
           <span className="lbl n">{supporterText(preset.buffs.support)}</span>
         </div>
         <div className="line">
-          <Check
-            label="치명타 시너지 9%"
-            on={preset.buffs.critSynergy || SUPPORTERS[preset.buffs.support].crit}
-            disabled={SUPPORTERS[preset.buffs.support].crit}
-            onChange={(critSynergy) => setBuffs({ critSynergy })}
-          />
-          <span className="lbl gap">만찬 공이속</span>
+          <span className="lbl">만찬 공이속</span>
           <Seg
             label="만찬 공이속"
             value={String(preset.buffs.feast) as '0' | '5' | '6'}
             options={FEASTS}
             onChange={(value) => setBuffs({ feast: Number(value) as Buffs['feast'] })}
           />
+        </div>
+        <div className="line syn">
+          <span className="lbl">시너지</span>
+          <span className="lbl">치적</span>
+          <NumInput label="치적 시너지" min={0} value={preset.buffs.synergy.critRate} onChange={(value) => setSynergy({ critRate: num(value) })} />
+          <span>%</span>
+          <span className="lbl">치피</span>
+          <NumInput label="치피 시너지" min={0} value={preset.buffs.synergy.critDamage} onChange={(value) => setSynergy({ critDamage: num(value) })} />
+          <span>%</span>
+          <span className="lbl">치명타 시 피해</span>
+          <NumInput label="치명타 시 피해 시너지" min={0} value={preset.buffs.synergy.critHit} onChange={(value) => setSynergy({ critHit: num(value) })} />
+          <span>%</span>
         </div>
       </div>
 

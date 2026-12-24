@@ -22,7 +22,7 @@ export const specLink = (bonus: number, atSpec: number, share: number | null = n
 });
 
 /** 검산값은 버프 없이 잰 것이다. 기본 프리셋의 만찬 · 서포터는 꺼 둔다. */
-export const NO_BUFFS: Buffs = { feast: 0, support: 'none', critSynergy: false };
+export const NO_BUFFS: Buffs = { feast: 0, support: 'none', synergy: { critRate: 0, critDamage: 0, critHit: 0 } };
 
 export function preset(patch: Partial<Preset>): Preset {
   return { ...defaultPreset('검산'), buffs: NO_BUFFS, ...patch };

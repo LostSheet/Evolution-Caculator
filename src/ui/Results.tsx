@@ -227,7 +227,7 @@ export function Results({ preset }: { preset: Preset }) {
       <div className="detail">
         <h2>
           고른 점
-          <button type="button" className="btn sm end" disabled={shownIsBase} onClick={() => setBaseKey(keys[selected])}>
+          <button type="button" className="btn sm end key" disabled={shownIsBase} onClick={() => setBaseKey(keys[selected])}>
             기준으로
           </button>
         </h2>
@@ -316,20 +316,21 @@ export function Results({ preset }: { preset: Preset }) {
           </dl>
         </div>
 
-        {!shownIsBase && (
-          <div className="todo">
-            <h3>기준과 다른 것</h3>
-            {todo.length === 0 ? (
-              <span className="zero">같음</span>
-            ) : (
+        {/* 자리를 늘 차지한다 — 점을 옮길 때 아래 표가 밀리지 않게. */}
+        <div className="todo">
+          <h3>기준과 다른 것</h3>
+          {shownIsBase ? (
+            <span className="zero">기준</span>
+          ) : todo.length === 0 ? (
+            <span className="zero">같음</span>
+          ) : (
               <ul>
                 {todo.map((line) => (
                   <li key={line}>{line}</li>
                 ))}
               </ul>
-            )}
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </section>
   );

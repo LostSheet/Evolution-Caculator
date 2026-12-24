@@ -311,6 +311,21 @@ h2 small {
   margin-left: 12px;
 }
 
+/* 시너지 셋이 한 줄에 들어가게 칸을 좁힌다 */
+.line.syn {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.line.syn .num {
+  width: 44px;
+}
+
+.line.syn .lbl:not(:first-child) {
+  margin-left: 8px;
+  white-space: nowrap;
+}
+
 .stat-t {
   border-collapse: collapse;
   font-size: 13.5px;
@@ -504,6 +519,13 @@ h2 small {
 
 .btn.end {
   margin-left: auto;
+}
+
+/* 눌러 주기를 바라는 단추 */
+.btn.key:not(:disabled) {
+  border-color: var(--gold);
+  color: var(--gold-t);
+  font-weight: 600;
 }
 
 .cap {
@@ -849,6 +871,8 @@ h2 small {
   display: flex;
   align-items: baseline;
   gap: 16px;
+  /* 두 줄 몫을 늘 잡아 둔다. 내용이 생겼다 없어져도 아래 표가 안 움직인다. */
+  min-height: 62px;
 }
 
 .todo h3 {

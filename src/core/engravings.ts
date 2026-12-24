@@ -104,7 +104,6 @@ export const ENGRAVINGS: readonly EngravingDef[] = [
   def('mp-efficiency-increase', '마나 효율 증가', '마효', 'skill', partial(13, 16)),
   def('super-charge', '슈퍼 차지', '슈차', 'skill', partial(18, 21)),
   def('all-out-attack', '속전속결', '속속', 'skill', partial(18, 21)),
-  def('propulsion', '추진력', '추진', 'skill', partial(14, 17)),
   def('sight-focus', '시선 집중', '시집', 'skill', partial(25, 30, SLOT_SIGHT)),
 
   def('hit-master', '타격의 대가', '타대', 'direction', partial(14, 17)),
@@ -114,6 +113,8 @@ export const ENGRAVINGS: readonly EngravingDef[] = [
   def('stabilized-status', '안정된 상태', '안상', 'state', partial(14, 17)),
   def('masters-tenacity', '달인의 저력', '달저', 'state', partial(14, 17)),
   def('barricade', '바리케이드', '바리', 'state', partial(14, 17)),
+  // 이동기를 쓴 뒤 5초 동안만 붙는다 — 어떤 스킬이냐가 아니라 그 상태를 얼마나 유지하느냐다.
+  def('propulsion', '추진력', '추진', 'state', partial(14, 17)),
 ];
 
 export const ENGRAVING_BY_ID: ReadonlyMap<string, EngravingDef> = new Map(ENGRAVINGS.map((e) => [e.id, e]));

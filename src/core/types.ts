@@ -38,8 +38,11 @@ export interface Buffs {
   feast: 0 | 5 | 6;
   /** 같이 가는 서포터 — 파티의 서포터 직업이거나 동료 모드의 동료. */
   support: Supporter;
-  /** 치명타 저항 감소 9%(치명타 시너지). 같은 효과끼리는 겹치지 않아, 에아달린이 주는 것과 하나로 센다. */
-  critSynergy: boolean;
+  /**
+   * 파티에서 받는 치명타 관련 시너지 %. 특성·각인의 순위를 바꾸는 시너지는 이 셋이다.
+   * 치적은 같은 효과(치명타 저항 감소)끼리 겹치지 않아, 에아달린이 주는 9%와는 큰 쪽 하나만 센다.
+   */
+  synergy: { critRate: number; critDamage: number; critHit: number };
 }
 
 export type Slots = [number, number, number, number, number];

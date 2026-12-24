@@ -28,7 +28,7 @@ export function defaultPreset(name: string): Preset {
     range: { crit: [0, POINT_MAX], spec: [0, 0], swift: [0, POINT_MAX], prow: [0, POINT_MAX] },
     pet: 'auto',
     // 레이드에서는 거의 늘 받는 것들이라 켠 채로 시작한다.
-    buffs: { feast: 5, support: 'party', critSynergy: false },
+    buffs: { feast: 5, support: 'party', synergy: { critRate: 0, critDamage: 0, critHit: 0 } },
     rows: [],
     slots: [0, 0, 0, 0, 0],
     // 비어 있으면 전부 기본값이다 — 상시는 후보, 조건부는 비중 0.
@@ -149,7 +149,17 @@ export function sanitizePreset(raw: unknown): Preset | null {
     // 옛 꼴은 서포터를 켬/끔으로만 들었다.
     const was = raw.buffs.support;
     const support = was === true ? 'party' : was === 'party' || was === 'eadalin' || was === 'azakiel' ? was : 'none';
-    preset.buffs = { feast, support, critSynergy: raw.buffs.critSynergy === true };
+    const syn = isObject(raw.buffs.synergy) ? raw.buffs.synergy : {};
+    preset.buffs = {
+      feast,
+      support,
+      synergy: {
+        // 옛 꼴은 치명타 시너지를 켬/끔으로만 들었다.
+        critRate: finite(syn.critRate, raw.buffs.critSynergy === true ? 9 : 0),
+        critDamage: finite(syn.critDamage, 0),
+        critHit: finite(syn.critHit, 0),
+      },
+    };
   }
   if (Array.isArray(raw.rows)) preset.rows = raw.rows.map(sanitizeRow).filter((row): row is Row => row !== null);
   if (Array.isArray(raw.slots)) {
