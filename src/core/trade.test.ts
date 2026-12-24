@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { kneePoints, tradeRatio, type Pair } from './trade';
+import { kneePoints, tradeFrom, tradeRatio, type Pair } from './trade';
 
 /** 한 방이 step마다 lost만큼 줄고 DPS가 gained만큼 느는 점들을 잇는다. */
 function walk(steps: readonly [lost: number, gained: number][]): Pair[] {
@@ -23,6 +23,25 @@ describe('쿨딜비', () => {
     expect(tradeRatio({ hit: 1, dps: 1 }, { hit: 0.9, dps: 0.9 })).toBeNull();
     expect(tradeRatio({ hit: 1, dps: 1 }, { hit: 0.9, dps: 1 })).toBeNull();
     expect(tradeRatio({ hit: 1, dps: 1 }, { hit: 1, dps: 1 })).toBeNull();
+  });
+});
+
+describe('기준에서 본 쿨딜비', () => {
+  const top = { hit: 1, dps: 1 };
+  const low = { hit: 0.98, dps: 1.01 };
+
+  it('보이는 두 값을 그대로 나눈다', () => {
+    // 기준이 한 방이 높은 쪽: 한 방 −2% · DPS +1% → 2. tradeRatio와 같다.
+    expect(tradeFrom(top, low)).toBeCloseTo(2, 9);
+    expect(tradeFrom(top, low)).toBeCloseTo(tradeRatio(top, low)!, 9);
+    // 기준이 DPS가 높은 쪽: 한 방 +2.04% · DPS −0.99% → 2.06. 분모가 달라 조금 다르다.
+    expect(tradeFrom(low, top)).toBeCloseTo((1 / 0.98 - 1) / (1 - 1 / 1.01), 9);
+  });
+
+  it('주고받는 것이 없으면 null', () => {
+    expect(tradeFrom(top, { hit: 0.9, dps: 0.9 })).toBeNull();
+    expect(tradeFrom(top, { hit: 0.9, dps: 1 })).toBeNull();
+    expect(tradeFrom(top, top)).toBeNull();
   });
 });
 

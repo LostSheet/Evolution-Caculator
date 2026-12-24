@@ -25,6 +25,20 @@ export function tradeRatio(a: Pair, b: Pair): number | null {
 }
 
 /**
+ * 기준에서 본 쿨딜비 — 목록에 보이는 두 값(기준 대비 한 방 %와 DPS %)을 그대로 나눈 것이다.
+ *
+ * 기준보다 DPS 쪽에 있는 점이면 "DPS 1%를 얻는 데 한 방 몇 %", 한 방 쪽에 있는 점이면 "DPS 1%를 내주고 한 방 몇 %"다.
+ * 눈에 보이는 숫자와 맞아야 하므로 %의 분모는 늘 기준이다 — 기준이 한 방이 높은 쪽일 때만 tradeRatio와 같다.
+ * 주고받는 것이 없으면 null.
+ */
+export function tradeFrom(base: Pair, point: Pair): number | null {
+  const hit = point.hit / base.hit - 1;
+  const dps = point.dps / base.dps - 1;
+  if (hit * dps >= 0 || Math.abs(dps) < 1e-9) return null;
+  return Math.abs(hit / dps);
+}
+
+/**
  * 꺾이는 점 — 쿨딜비가 눈에 띄게 달라지는 점의 번호들. 양 끝 점은 늘 든다.
  *
  * 줄마다 재면 쿨딜비가 어디서나 널뛴다(이웃한 줄끼리 펫과 각인이 번갈아 바뀐다). 그래서 프론티어를 바깥에서

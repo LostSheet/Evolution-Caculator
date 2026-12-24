@@ -762,18 +762,9 @@ h2 small {
   box-shadow: inset 2px 0 0 var(--gold);
 }
 
-/* 꺾이는 줄 — 아래에 금색 선을 그어 구간을 가른다 */
-.list tbody tr.knee td {
-  border-bottom-color: var(--gold);
-}
-
-.list .seg {
+/* 기준 대비 쿨딜비 — 옆의 두 값을 나눈 것 */
+.list .ratio {
   color: var(--ink2);
-}
-
-.list tr.knee .seg {
-  color: var(--gold-t);
-  font-weight: 600;
 }
 
 .pos {
