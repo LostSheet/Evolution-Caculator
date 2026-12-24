@@ -3,9 +3,10 @@ import { compile, evaluate } from '../core/calc';
 import { BOOK_MAX, STATS, STAT_LABEL, STAT_SHORT } from '../core/constants';
 import { engravingName, engravingShort } from '../core/engravings';
 import { candidateKey, damageSlots } from '../core/search';
+import { kneePoints, tradeRatio } from '../core/trade';
 import type { Candidate, Metrics, Preset, Stat } from '../core/types';
 import { Chart } from './Chart';
-import { comma, percent, relative, signed, tone } from './format';
+import { comma, percent, relative, signed, tone, tradeText } from './format';
 import { useFill } from './useFill';
 import { useSearch } from './useSearch';
 
@@ -152,6 +153,12 @@ export function Results({ preset }: { preset: Preset }) {
   const baseIds = new Set(base.cand.picks.map((pick) => pick.id));
   const rel = (m: { hit: number; dps: number }) => ({ x: relative(m.hit, base.m.hit), y: relative(m.dps, base.m.dps) });
 
+  // 꺾이는 점과 그 사이 구간의 쿨딜비. 기준과 무관하다 — 곡선의 생김새에서 나온다.
+  const knees = kneePoints(front.map((item) => item.m));
+  const kneeLabels = knees.slice(1).map((index, k) => tradeText(tradeRatio(front[knees[k]].m, front[index].m)));
+  /** 이 줄이 든 구간 — 바로 위 꺾이는 점 다음 줄부터 다음 꺾이는 점까지. 첫 줄은 구간이 없다(-1). */
+  const segmentOf = (index: number) => knees.findIndex((knee, k) => k > 0 && knees[k - 1] < index && index <= knee) - 1;
+
   const basePlaced = placeSlots(base.cand, preset.slots, null);
   const placed = shownIsBase ? basePlaced : placeSlots(shown.cand, preset.slots, basePlaced);
   const todo = shownIsBase ? [] : changes(base.cand, basePlaced, shown.cand, placed);
@@ -192,6 +199,7 @@ export function Results({ preset }: { preset: Preset }) {
             selected={selected}
             base={baseIndex}
             ghost={ghost ? ghost.map(rel) : null}
+            knees={{ index: knees, labels: kneeLabels }}
             onSelect={(index) => setSelectedKey(keys[index])}
           />
           {busy && <span className="working">계산 중</span>}
@@ -205,6 +213,7 @@ export function Results({ preset }: { preset: Preset }) {
                 <th>펫</th>
                 <th>한 방</th>
                 <th>DPS</th>
+                <th>구간 쿨딜비</th>
                 <th>치적</th>
                 <th>공속</th>
                 <th>이속</th>
@@ -219,7 +228,7 @@ export function Results({ preset }: { preset: Preset }) {
                 return (
                   <tr
                     key={keys[index]}
-                    className={`${index === selected ? 'on' : ''} ${isBase ? 'base' : ''}`}
+                    className={`${index === selected ? 'on' : ''} ${isBase ? 'base' : ''} ${knees.includes(index) ? 'knee' : ''}`}
                     aria-selected={index === selected}
                     onClick={() => setSelectedKey(keys[index])}
                   >
@@ -227,6 +236,7 @@ export function Results({ preset }: { preset: Preset }) {
                     <td>{petShort(item.cand.pet)}</td>
                     <Delta value={at.x} isBase={isBase} />
                     <Delta value={at.y} isBase={isBase} />
+                    <td className="n seg">{segmentOf(index) >= 0 ? kneeLabels[segmentOf(index)] : '—'}</td>
                     <NumberCells m={item.m} />
                     <td className="l">
                       <Picks cand={item.cand} baseIds={isBase ? null : baseIds} />
@@ -339,6 +349,19 @@ export function Results({ preset }: { preset: Preset }) {
           <div>
             <dt>쿨감</dt>
             <dd className="n">{percent(shown.m.cooldown)}</dd>
+          </div>
+          {/* 기준과 맞바꾸는 조건. 판단은 하지 않고 값만 준다. */}
+          <div className="wide">
+            <dt>쿨딜비</dt>
+            <dd className={`n ${shownIsBase ? 'zero' : ''}`}>{shownIsBase ? '기준' : tradeText(tradeRatio(base.m, shown.m))}</dd>
+            <dt>시전 기회</dt>
+            <dd className={`n ${shownIsBase ? 'zero' : ''}`}>
+              {shownIsBase ? '기준' : signed(relative(base.m.cdRemain, shown.m.cdRemain), 0)}
+            </dd>
+            <dt>본전 시전</dt>
+            <dd className={`n ${shownIsBase ? 'zero' : ''}`}>
+              {shownIsBase ? '기준' : signed(relative(base.m.hit, shown.m.hit), 0)}
+            </dd>
           </div>
         </dl>
 

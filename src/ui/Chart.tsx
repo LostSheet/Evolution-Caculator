@@ -14,6 +14,8 @@ interface Props {
   /** 기준인 점. 고른 점과 다르면 테두리로 표시한다. */
   base: number;
   ghost: ChartPoint[] | null;
+  /** 꺾이는 점들의 번호(points의 순서대로)와, 이웃한 둘 사이 구간에 달 꼬리표. */
+  knees: { index: number[]; labels: string[] } | null;
   onSelect: (index: number) => void;
 }
 
@@ -40,7 +42,7 @@ const tickLabel = (value: number, step: number): string => (value === 0 ? '0' : 
  * 가로 1%와 세로 1%의 화면 길이가 같다 — 눈금 단위 하나(unit)로 두 축을 다 그린다.
  * 그림 칸의 크기는 늘 같다. 칸이 남는 쪽은 범위를 넓혀 채울 뿐 단위는 따로 늘이지 않는다.
  */
-export function Chart({ points, selected, base, ghost, onSelect }: Props) {
+export function Chart({ points, selected, base, ghost, knees, onSelect }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(560);
   const [hover, setHover] = useState<number | null>(null);
@@ -48,6 +50,8 @@ export function Chart({ points, selected, base, ghost, onSelect }: Props) {
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
+    // 처음 한 번은 바로 잰다. 관찰자의 첫 알림을 기다리면 그때까지 어림한 폭으로 그려져 옆 칸을 덮는다.
+    setWidth(Math.max(300, Math.floor(element.getBoundingClientRect().width)));
     const observer = new ResizeObserver(([entry]) => setWidth(Math.max(300, Math.floor(entry.contentRect.width))));
     observer.observe(element);
     return () => observer.disconnect();
@@ -164,6 +168,29 @@ export function Chart({ points, selected, base, ghost, onSelect }: Props) {
           />
         ))}
 
+        {/* 꺾이는 점을 잇는 선과 구간마다의 쿨딜비. 두 축의 1% 길이가 같아서, 이 선의 기울기가 곧 쿨딜비다. */}
+        {knees && knees.index.length > 1 && knees.index.every((index) => index < points.length) && (
+          <g>
+            <polyline className="hull" points={path(knees.index.map((index) => points[index]))} />
+            {knees.index.map((index) => (
+              <circle key={index} className="knee-ring" cx={sx(points[index].x)} cy={sy(points[index].y)} r={8} />
+            ))}
+            {knees.labels.map((label, k) => {
+              const a = points[knees.index[k]];
+              const b = points[knees.index[k + 1]];
+              return (
+                <text
+                  key={k}
+                  className="hull-t n"
+                  x={Math.min((sx(a.x) + sx(b.x)) / 2 + 8, right - 44)}
+                  y={Math.max((sy(a.y) + sy(b.y)) / 2 - 9, PAD.top + 12)}
+                >
+                  {label}
+                </text>
+              );
+            })}
+          </g>
+        )}
 
         {hovered && (
           <g className="tip" transform={`translate(${Math.min(Math.max(sx(hovered.x) - tipWidth / 2, 2), width - tipWidth - 2)} ${Math.max(sy(hovered.y) - 34, 2)})`}>

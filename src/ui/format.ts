@@ -28,3 +28,9 @@ export function tone(value: number, digits = 1): 'pos' | 'neg' | 'zero' {
 export function relative(value: number, base: number): number {
   return base > 0 ? (value / base - 1) * 100 : 0;
 }
+
+/** 쿨딜비를 `1 : 2.1` 꼴로 — DPS 1에 한 방 2.1. 주고받는 것이 없으면 줄표. */
+export function tradeText(ratio: number | null): string {
+  if (ratio == null) return '—';
+  return ratio > 99 ? '1 : 99+' : `1 : ${ratio.toFixed(1)}`;
+}

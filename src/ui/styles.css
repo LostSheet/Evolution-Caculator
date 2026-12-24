@@ -663,6 +663,26 @@ h2 small {
   stroke-width: 2;
 }
 
+/* 꺾이는 점을 잇는 선 · 고리 · 구간의 쿨딜비 */
+.chart-svg .hull {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 4;
+}
+
+.chart-svg .knee-ring {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 1.5;
+}
+
+.chart-svg .hull-t {
+  fill: var(--gold-t);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
 .chart-svg .tip rect {
   fill: var(--pop);
   stroke: var(--line-strong);
@@ -740,6 +760,20 @@ h2 small {
 
 .list tbody tr.base.on {
   box-shadow: inset 2px 0 0 var(--gold);
+}
+
+/* 꺾이는 줄 — 아래에 금색 선을 그어 구간을 가른다 */
+.list tbody tr.knee td {
+  border-bottom-color: var(--gold);
+}
+
+.list .seg {
+  color: var(--ink2);
+}
+
+.list tr.knee .seg {
+  color: var(--gold-t);
+  font-weight: 600;
 }
 
 .pos {
@@ -872,6 +906,19 @@ h2 small {
 .d-nums dd {
   margin: 0;
   font-size: 15px;
+}
+
+/* 기준과 맞바꾸는 조건 — 한 줄에 셋 */
+.d-nums .wide {
+  grid-column: 1 / -1;
+}
+
+.d-nums .wide dt {
+  width: auto;
+}
+
+.d-nums .wide dd {
+  margin-right: 14px;
 }
 
 .dim {
