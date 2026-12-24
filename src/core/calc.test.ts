@@ -89,6 +89,10 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     expect(value('adrenaline', 0, 0, 4)).toBeCloseTo((0.9 + 0.48) * 6, 9); // 공격력, 6중첩
     expect(value('adrenaline', 1, 3, 7)).toBeCloseTo(18.5, 9); // 치적은 칸 강화와 무관
     expect(value('precise-dagger', 0, 1, 0)).toBeCloseTo(18.75, 9);
+    expect(value('ether-predator', 0, 4, 7)).toBeCloseTo((0.54 + 0.18) * 30, 9); // 공격력, 30중첩
+    expect(value('sight-focus', 0, 2, 3)).toBeCloseTo(27.5 + 3, 9);
+    expect(value('spirit-absorption', 0, 0, 0)).toBeCloseTo(13, 9);
+    expect(value('barricade', 0, 1, 0)).toBeCloseTo(14.75, 9); // 툴팁의 최종 적용 효과
   });
 
   it('끈 줄은 없는 것으로 친다', () => {
