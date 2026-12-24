@@ -1,7 +1,7 @@
 // 프리셋 저장 — SPEC.md 3장. 브라우저 localStorage 한 칸에 전부 든다.
 import { BOOK_MAX, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS } from './constants';
-import { ENGRAVINGS, ENGRAVING_BY_ID, hasShare } from './engravings';
-import type { Current, EngravingSetting, Preset, Role, Row, Slots, Stat } from './types';
+import { ENGRAVINGS, hasShare } from './engravings';
+import type { EngravingSetting, Preset, Role, Row, Slots, Stat } from './types';
 
 const KEY = 'arkcalc.v3';
 const BROKEN_KEY = 'arkcalc.v3.broken';
@@ -35,7 +35,6 @@ export function defaultPreset(name: string): Preset {
     engravings: {},
     utility: 0,
     cond: { critMin: null, atkMin: null, moveMin: null },
-    current: null,
   };
 }
 
@@ -129,26 +128,6 @@ function sanitizeEngravings(raw: Record<string, unknown>): Record<string, Engrav
   return out;
 }
 
-function sanitizeCurrent(raw: unknown): Current | null {
-  if (!isObject(raw) || !isObject(raw.points)) return null;
-  const source = raw.points;
-  const points = { crit: 0, spec: 0, swift: 0, prow: 0 };
-  for (const key of STATS) points[key] = int(source[key], 0, POINT_MAX, 0);
-  const picks: Current['picks'] = [];
-  const usedSlots = new Set<number>();
-  const usedIds = new Set<string>();
-  for (const item of Array.isArray(raw.picks) ? raw.picks : []) {
-    if (!isObject(item)) continue;
-    const id = text(item.id);
-    const slot = int(item.slot, 0, SLOT_COUNT - 1, 0);
-    if (!ENGRAVING_BY_ID.has(id) || usedIds.has(id) || usedSlots.has(slot)) continue;
-    usedIds.add(id);
-    usedSlots.add(slot);
-    picks.push({ id, slot });
-  }
-  return { points, pet: isStat(raw.pet) ? raw.pet : 'none', picks };
-}
-
 export function sanitizePreset(raw: unknown): Preset | null {
   if (!isObject(raw)) return null;
   const preset = defaultPreset(text(raw.name) || '새 프리셋');
@@ -178,7 +157,6 @@ export function sanitizePreset(raw: unknown): Preset | null {
   if (isObject(raw.cond)) {
     preset.cond = { critMin: nullable(raw.cond.critMin), atkMin: nullable(raw.cond.atkMin), moveMin: nullable(raw.cond.moveMin) };
   }
-  preset.current = sanitizeCurrent(raw.current);
   return preset;
 }
 

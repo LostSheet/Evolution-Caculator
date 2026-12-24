@@ -402,33 +402,6 @@ h2 small {
   color: var(--ink3);
 }
 
-/* 칸 다섯 — 게임의 각인 슬롯처럼 나란히 놓는다 */
-.slot-t {
-  border-collapse: collapse;
-  font-size: 13.5px;
-}
-
-.slot-t th {
-  padding: 3px 16px 3px 0;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ink3);
-  text-align: left;
-}
-
-.slot-t tbody th {
-  font-size: 14.5px;
-  color: var(--ink2);
-}
-
-.slot-t td {
-  padding: 3px 12px 3px 0;
-}
-
-.slot-sel {
-  width: 190px;
-}
-
 /* 각인 표 — 딜 각인 전부가 처음부터 깔려 있다 */
 .eng-t {
   width: 100%;
@@ -672,15 +645,9 @@ h2 small {
   stroke: var(--gold);
 }
 
-.chart-svg .me rect {
-  fill: var(--note);
-}
-
-.chart-svg .me text {
-  fill: var(--note);
-  font-family: var(--font);
-  font-size: 12.5px;
-  font-weight: 600;
+.chart-svg .vx.base {
+  stroke: var(--note);
+  stroke-width: 2;
 }
 
 .chart-svg .tip rect {
@@ -749,16 +716,13 @@ h2 small {
   box-shadow: inset 2px 0 0 var(--gold);
 }
 
-.list tbody tr.pin td {
-  border-bottom-color: var(--line-strong);
+/* 기준 줄 — 고른 줄의 금색 띠와 구분되게 주황 띠 */
+.list tbody tr.base {
+  box-shadow: inset 2px 0 0 var(--note);
 }
 
-.tag {
-  margin-right: 8px;
-  font-family: var(--font);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--note);
+.list tbody tr.base.on {
+  box-shadow: inset 2px 0 0 var(--gold);
 }
 
 .pos {

@@ -1,50 +1,31 @@
 import { useEffect, useMemo, useState } from 'react';
 import { compile, evaluate } from '../core/calc';
-import { BOOK_MAX, POINT_MAX, POINT_TOTAL, STATS, STAT_LABEL, STAT_SHORT } from '../core/constants';
-import { ENGRAVING_BY_ID, engravingName, engravingShort, settingOf } from '../core/engravings';
+import { BOOK_MAX, STATS, STAT_LABEL, STAT_SHORT } from '../core/constants';
+import { engravingName, engravingShort } from '../core/engravings';
 import { candidateKey, damageSlots } from '../core/search';
-import type { Candidate, Current, Metrics, Preset, Stat } from '../core/types';
-import type { UpdatePreset } from './App';
+import type { Candidate, Metrics, Preset, Stat } from '../core/types';
 import { Chart } from './Chart';
 import { comma, percent, relative, signed, tone } from './format';
 import { useSearch } from './useSearch';
 
-/** 고른 것이 프론티어의 점이 아니라 내 세팅일 때의 열쇠. */
-const MINE = 'mine';
-
 const petLabel = (pet: Stat | 'none') => (pet === 'none' ? '없음' : STAT_LABEL[pet]);
 const petShort = (pet: Stat | 'none') => (pet === 'none' ? '—' : STAT_SHORT[pet]);
-
-/** 내 세팅을 후보 꼴로. 포인트 합이 32가 아니면 없는 것으로 친다. */
-function currentCandidate(preset: Preset): Candidate | null {
-  const current = preset.current;
-  if (!current) return null;
-  const sum = STATS.reduce((total, key) => total + current.points[key], 0);
-  if (sum !== POINT_TOTAL) return null;
-  if (STATS.some((key) => current.points[key] < 0 || current.points[key] > POINT_MAX)) return null;
-  const picks = current.picks.flatMap((pick) => {
-    if (!ENGRAVING_BY_ID.has(pick.id)) return [];
-    const setting = settingOf(preset.engravings, pick.id);
-    return [{ id: pick.id, book: setting.book, slotLevel: preset.slots[pick.slot] ?? 0, share: setting.share }];
-  });
-  return { points: current.points, pet: current.pet, picks };
-}
 
 /**
  * 후보의 각인을 실제 칸 번호에 놓는다.
  *
- * 탐색은 칸 단계만 정한다. 단계가 같은 칸은 번호가 작은 것부터 채우되, 내 세팅에서
+ * 탐색은 칸 단계만 정한다. 단계가 같은 칸은 번호가 작은 것부터 채우되, 견줄 상대(기준)에서
  * 그 각인이 이미 맞는 단계의 칸에 있으면 그 자리에 둔다 — 안 옮겨도 되는 것을 옮기라고
  * 하지 않으려는 것이다.
  */
-function placeSlots(cand: Candidate, slots: readonly number[], current: Current | null): Map<string, number> {
+function placeSlots(cand: Candidate, slots: readonly number[], like: ReadonlyMap<string, number> | null): Map<string, number> {
   const placed = new Map<string, number>();
   const used = new Set<number>();
   for (const pick of cand.picks) {
-    const now = current?.picks.find((item) => item.id === pick.id)?.slot;
-    if (now != null && slots[now] === pick.slotLevel && !used.has(now)) {
-      placed.set(pick.id, now);
-      used.add(now);
+    const there = like?.get(pick.id);
+    if (there != null && slots[there] === pick.slotLevel && !used.has(there)) {
+      placed.set(pick.id, there);
+      used.add(there);
     }
   }
   for (const pick of cand.picks) {
@@ -58,23 +39,20 @@ function placeSlots(cand: Candidate, slots: readonly number[], current: Current 
   return placed;
 }
 
-/** 내 세팅에서 이 후보로 가려면 바꿀 것. */
-function changes(preset: Preset, cand: Candidate, placed: Map<string, number>): string[] {
-  const current = preset.current;
-  if (!current) return [];
+/** 기준에서 이 후보로 가려면 바꿀 것. */
+function changes(from: Candidate, fromSlots: ReadonlyMap<string, number>, to: Candidate, toSlots: ReadonlyMap<string, number>): string[] {
   const out: string[] = [];
   for (const key of STATS) {
-    if (current.points[key] !== cand.points[key]) out.push(`${STAT_LABEL[key]} ${current.points[key]}→${cand.points[key]}`);
+    if (from.points[key] !== to.points[key]) out.push(`${STAT_LABEL[key]} ${from.points[key]}→${to.points[key]}`);
   }
-  if (current.pet !== cand.pet) out.push(`펫 ${petLabel(current.pet)}→${petLabel(cand.pet)}`);
-  const now = new Map(current.picks.map((pick) => [pick.id, pick.slot]));
-  const next = new Set(cand.picks.map((pick) => pick.id));
-  for (const id of now.keys()) if (!next.has(id)) out.push(`−${engravingName(id)}`);
-  for (const pick of cand.picks) if (!now.has(pick.id)) out.push(`+${engravingName(pick.id)}`);
-  for (const pick of cand.picks) {
-    const from = now.get(pick.id);
-    const to = placed.get(pick.id);
-    if (from != null && to != null && from !== to) out.push(`${engravingName(pick.id)} ${from + 1}번→${to + 1}번 칸`);
+  if (from.pet !== to.pet) out.push(`펫 ${petLabel(from.pet)}→${petLabel(to.pet)}`);
+  const next = new Set(to.picks.map((pick) => pick.id));
+  for (const pick of from.picks) if (!next.has(pick.id)) out.push(`−${engravingName(pick.id)}`);
+  for (const pick of to.picks) if (!fromSlots.has(pick.id)) out.push(`+${engravingName(pick.id)}`);
+  for (const pick of to.picks) {
+    const was = fromSlots.get(pick.id);
+    const now = toSlots.get(pick.id);
+    if (was != null && now != null && was !== now) out.push(`${engravingName(pick.id)} ${was + 1}번→${now + 1}번 칸`);
   }
   return out;
 }
@@ -110,23 +88,18 @@ function NumberCells({ m }: { m: Metrics }) {
 
 const allocText = (cand: Candidate) => STATS.map((key) => cand.points[key]).join(' · ');
 
-export function Results({ preset, update }: { preset: Preset; update: UpdatePreset }) {
+export function Results({ preset }: { preset: Preset }) {
   const { busy, result } = useSearch(preset);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // 기준은 사용자가 '기준으로'를 눌러야만 바뀐다. 점을 옮겨 다녀도 곡선과 축은 그대로다.
+  const [baseKey, setBaseKey] = useState<string | null>(null);
   const [ghost, setGhost] = useState<{ hit: number; dps: number }[] | null>(null);
 
   const front = useMemo(() => result?.front ?? [], [result]);
   const keys = useMemo(() => front.map((point) => candidateKey(point.cand)), [front]);
-
-  const currentCand = useMemo(() => currentCandidate(preset), [preset]);
-  const currentM = useMemo(
-    () => (currentCand ? evaluate(preset, currentCand, compile(preset)) : null),
-    [preset, currentCand],
-  );
-
-  const showMine = selectedKey === MINE && currentCand != null && currentM != null;
-  const found = selectedKey && selectedKey !== MINE ? keys.indexOf(selectedKey) : -1;
-  const selected = showMine ? -1 : Math.max(found, 0);
+  const selected = Math.max(selectedKey ? keys.indexOf(selectedKey) : -1, 0);
+  // 다시 계산해서 기준이 프론티어에서 사라지면 한 방 1등으로 돌아간다.
+  const baseIndex = Math.max(baseKey ? keys.indexOf(baseKey) : -1, 0);
 
   // ↑/↓로 줄을 옮긴다. 입력 칸에 포커스가 있을 때는 끼어들지 않는다.
   useEffect(() => {
@@ -136,14 +109,12 @@ export function Results({ preset, update }: { preset: Preset; update: UpdatePres
       if (target && (/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName) || target.isContentEditable)) return;
       if (keys.length === 0) return;
       event.preventDefault();
-      const next = selected + (event.key === 'ArrowDown' ? 1 : -1);
-      // 맨 윗줄에서 더 올라가면 내 세팅 줄로 간다.
-      if (next < 0 && currentM) setSelectedKey(MINE);
-      else setSelectedKey(keys[Math.min(keys.length - 1, Math.max(0, next))]);
+      const next = Math.min(keys.length - 1, Math.max(0, selected + (event.key === 'ArrowDown' ? 1 : -1)));
+      setSelectedKey(keys[next]);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [keys, selected, currentM]);
+  }, [keys, selected]);
 
   if (!result) {
     return (
@@ -160,17 +131,15 @@ export function Results({ preset, update }: { preset: Preset; update: UpdatePres
     );
   }
 
-  // 기준은 고정이다 — 내 세팅이 있으면 내 세팅, 없으면 한 방 1등. 점을 옮겨도 축이 안 움직인다.
-  const base = currentM ?? front[0].m;
-  const baseIds = new Set((currentCand ?? front[0].cand).picks.map((pick) => pick.id));
-  const rel = (m: { hit: number; dps: number }) => ({ x: relative(m.hit, base.hit), y: relative(m.dps, base.dps) });
+  const base = front[baseIndex];
+  const shown = front[selected];
+  const shownIsBase = selected === baseIndex;
+  const baseIds = new Set(base.cand.picks.map((pick) => pick.id));
+  const rel = (m: { hit: number; dps: number }) => ({ x: relative(m.hit, base.m.hit), y: relative(m.dps, base.m.dps) });
 
-  const shown = showMine ? { cand: currentCand, m: currentM } : front[selected];
-  const shownIsBase = showMine || (!currentM && selected === 0);
-  const placed = showMine
-    ? new Map((preset.current?.picks ?? []).map((pick) => [pick.id, pick.slot]))
-    : placeSlots(shown.cand, preset.slots, preset.current);
-  const todo = currentCand && !showMine ? changes(preset, shown.cand, placed) : [];
+  const basePlaced = placeSlots(base.cand, preset.slots, null);
+  const placed = shownIsBase ? basePlaced : placeSlots(shown.cand, preset.slots, basePlaced);
+  const todo = shownIsBase ? [] : changes(base.cand, basePlaced, shown.cand, placed);
   const ordered = [...shown.cand.picks].sort((a, b) => (placed.get(a.id) ?? 9) - (placed.get(b.id) ?? 9));
 
   // 칸 배치의 이유 — 각인마다 "그것만 가장 높은 칸에 꽂았을 때" 한 방이 오르는 폭.
@@ -187,26 +156,13 @@ export function Results({ preset, update }: { preset: Preset; update: UpdatePres
     }
   }
 
-  const makeMine = () =>
-    update((p) => ({
-      ...p,
-      current: {
-        points: { ...shown.cand.points },
-        pet: shown.cand.pet,
-        picks: shown.cand.picks.flatMap((pick) => {
-          const slot = placed.get(pick.id);
-          return slot == null ? [] : [{ id: pick.id, slot }];
-        }),
-      },
-    }));
-
   return (
     <section className={`results grid ${busy ? 'busy' : ''}`} aria-label="결과">
       <div className="res-top">
         <div className="chart-box">
           <div className="bar">
             <h2>곡선</h2>
-            <span className="cap">{currentM ? '내 세팅 대비' : '한 방 1등 대비'}</span>
+            <span className="cap">{baseIndex === 0 ? '한 방 1등 대비' : '고른 기준 대비'}</span>
             <button
               type="button"
               className="btn sm"
@@ -219,7 +175,7 @@ export function Results({ preset, update }: { preset: Preset; update: UpdatePres
           <Chart
             points={front.map((item) => rel(item.m))}
             selected={selected}
-            current={currentM ? rel(currentM) : null}
+            base={baseIndex}
             ghost={ghost ? ghost.map(rel) : null}
             onSelect={(index) => setSelectedKey(keys[index])}
           />
@@ -242,28 +198,13 @@ export function Results({ preset, update }: { preset: Preset; update: UpdatePres
               </tr>
             </thead>
             <tbody>
-              {currentCand && currentM && (
-                <tr className={`pin ${showMine ? 'on' : ''}`} aria-selected={showMine} onClick={() => setSelectedKey(MINE)}>
-                  <td className="n l">
-                    <span className="tag">내 세팅</span>
-                    {allocText(currentCand)}
-                  </td>
-                  <td>{petShort(currentCand.pet)}</td>
-                  <Delta value={0} isBase />
-                  <Delta value={0} isBase />
-                  <NumberCells m={currentM} />
-                  <td className="l">
-                    <Picks cand={currentCand} baseIds={null} />
-                  </td>
-                </tr>
-              )}
               {front.map((item, index) => {
-                const isBase = !currentM && index === 0;
+                const isBase = index === baseIndex;
                 const at = rel(item.m);
                 return (
                   <tr
                     key={keys[index]}
-                    className={index === selected ? 'on' : ''}
+                    className={`${index === selected ? 'on' : ''} ${isBase ? 'base' : ''}`}
                     aria-selected={index === selected}
                     onClick={() => setSelectedKey(keys[index])}
                   >
@@ -285,12 +226,10 @@ export function Results({ preset, update }: { preset: Preset; update: UpdatePres
 
       <div className="detail">
         <h2>
-          {showMine ? '내 세팅' : '고른 점'}
-          {!showMine && (
-            <button type="button" className="btn sm end" onClick={makeMine}>
-              내 세팅으로
-            </button>
-          )}
+          고른 점
+          <button type="button" className="btn sm end" disabled={shownIsBase} onClick={() => setBaseKey(keys[selected])}>
+            기준으로
+          </button>
         </h2>
         <div className="d-grid">
           <dl className="d-stats">
@@ -344,14 +283,14 @@ export function Results({ preset, update }: { preset: Preset; update: UpdatePres
           <dl className="d-nums">
             <div>
               <dt>한 방</dt>
-              <dd className={`n ${shownIsBase ? 'zero' : tone(relative(shown.m.hit, base.hit))}`}>
-                {shownIsBase ? '기준' : signed(relative(shown.m.hit, base.hit))}
+              <dd className={`n ${shownIsBase ? 'zero' : tone(relative(shown.m.hit, base.m.hit))}`}>
+                {shownIsBase ? '기준' : signed(relative(shown.m.hit, base.m.hit))}
               </dd>
             </div>
             <div>
               <dt>DPS</dt>
-              <dd className={`n ${shownIsBase ? 'zero' : tone(relative(shown.m.dps, base.dps))}`}>
-                {shownIsBase ? '기준' : signed(relative(shown.m.dps, base.dps))}
+              <dd className={`n ${shownIsBase ? 'zero' : tone(relative(shown.m.dps, base.m.dps))}`}>
+                {shownIsBase ? '기준' : signed(relative(shown.m.dps, base.m.dps))}
               </dd>
             </div>
             <div>
@@ -377,9 +316,9 @@ export function Results({ preset, update }: { preset: Preset; update: UpdatePres
           </dl>
         </div>
 
-        {currentCand && !showMine && (
+        {!shownIsBase && (
           <div className="todo">
-            <h3>바꿀 것</h3>
+            <h3>기준과 다른 것</h3>
             {todo.length === 0 ? (
               <span className="zero">같음</span>
             ) : (

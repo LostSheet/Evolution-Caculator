@@ -41,13 +41,6 @@ export interface Buffs {
 export type Slots = [number, number, number, number, number];
 export type Points = Record<Stat, number>;
 
-export interface Current {
-  points: Points;
-  pet: Stat | 'none';
-  /** slot은 칸 번호(0~4). */
-  picks: { id: string; slot: number }[];
-}
-
 export interface Preset {
   id: string;
   name: string;
@@ -62,7 +55,6 @@ export interface Preset {
   /** 딜과 무관한 각인이 차지하는 칸 수 0~5. 단계가 낮은 칸부터 가져간다고 본다. */
   utility: number;
   cond: { critMin: number | null; atkMin: number | null; moveMin: number | null };
-  current: Current | null;
 }
 
 /** 후보가 낀 각인 하나. slotLevel은 그 각인이 놓인 칸의 단계다. */

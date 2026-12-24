@@ -11,7 +11,8 @@ export interface ChartPoint {
 interface Props {
   points: ChartPoint[];
   selected: number;
-  current: ChartPoint | null;
+  /** 기준인 점. 고른 점과 다르면 테두리로 표시한다. */
+  base: number;
   ghost: ChartPoint[] | null;
   onSelect: (index: number) => void;
 }
@@ -39,7 +40,7 @@ const tickLabel = (value: number, step: number): string => (value === 0 ? '0' : 
  * 가로 1%와 세로 1%의 화면 길이가 같다 — 눈금 단위 하나(unit)로 두 축을 다 그린다.
  * 그림 칸이 남으면 범위를 넓혀 채울 뿐 단위는 따로 늘이지 않는다.
  */
-export function Chart({ points, selected, current, ghost, onSelect }: Props) {
+export function Chart({ points, selected, base, ghost, onSelect }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(560);
   const [hover, setHover] = useState<number | null>(null);
@@ -53,7 +54,7 @@ export function Chart({ points, selected, current, ghost, onSelect }: Props) {
   }, []);
 
   const view = useMemo(() => {
-    const all = [...points, ...(current ? [current] : []), ...(ghost ?? [])];
+    const all = [...points, ...(ghost ?? [])];
     let x0 = Math.min(...all.map((p) => p.x)) - 1;
     let x1 = Math.max(...all.map((p) => p.x)) + 1;
     let y0 = Math.min(...all.map((p) => p.y)) - 1;
@@ -82,7 +83,7 @@ export function Chart({ points, selected, current, ghost, onSelect }: Props) {
       sx: (x: number) => PAD.left + (x - x0) * unit,
       sy: (y: number) => PAD.top + (y1 - y) * unit,
     };
-  }, [points, current, ghost, width]);
+  }, [points, ghost, width]);
 
   const { sx, sy } = view;
   const bottom = PAD.top + view.plotHeight;
@@ -161,27 +162,13 @@ export function Chart({ points, selected, current, ghost, onSelect }: Props) {
         {points.map((p, index) => (
           <circle
             key={index}
-            className={`vx ${index === selected ? 'on' : ''} ${index === hover ? 'hv' : ''}`}
+            className={`vx ${index === selected ? 'on' : ''} ${index === base ? 'base' : ''} ${index === hover ? 'hv' : ''}`}
             cx={sx(p.x)}
             cy={sy(p.y)}
             r={index === selected ? 5 : 4}
           />
         ))}
 
-        {current && (
-          <g className="me">
-            <rect
-              x={sx(current.x) - 5}
-              y={sy(current.y) - 5}
-              width={10}
-              height={10}
-              transform={`rotate(45 ${sx(current.x)} ${sy(current.y)})`}
-            />
-            <text x={sx(current.x) + 10} y={sy(current.y) + 4}>
-              내 세팅
-            </text>
-          </g>
-        )}
 
         {hovered && (
           <g className="tip" transform={`translate(${Math.min(Math.max(sx(hovered.x) - tipWidth / 2, 2), width - tipWidth - 2)} ${Math.max(sy(hovered.y) - 34, 2)})`}>

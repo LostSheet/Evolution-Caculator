@@ -5,12 +5,11 @@ import type { SearchRequest, SearchResponse } from '../worker/search.worker';
 /** 입력이 멎고 이만큼 지나야 다시 계산한다. */
 const DEBOUNCE_MS = 150;
 
-/** 탐색에 실제로 쓰이는 것만 추린다. 이름 · 라벨 · 지금 세팅이 바뀌어도 다시 돌지 않게. */
+/** 탐색에 실제로 쓰이는 것만 추린다. 이름과 라벨이 바뀌어도 다시 돌지 않게. */
 function searchInput(preset: Preset): Preset {
   return {
     ...preset,
     name: '',
-    current: null,
     rows: preset.rows.filter((row) => row.on).map((row) => ({ ...row, id: '', label: '' })),
   };
 }

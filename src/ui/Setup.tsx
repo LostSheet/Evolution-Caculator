@@ -1,8 +1,8 @@
-import { BOOK_MAX, POINT_MAX, POINT_TOTAL, SLOT_COUNT, SLOT_MAX, STATS, STAT_LABEL } from '../core/constants';
+import { BOOK_MAX, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, STAT_LABEL } from '../core/constants';
 import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, hasShare, isUsable, settingOf } from '../core/engravings';
 import { damageSlots } from '../core/search';
 import { newId } from '../core/storage';
-import type { Buffs, Current, EngravingSetting, FixedTarget, Pet, Preset, Role, Row, Slots, SpeedSource, SpeedTarget, Stat } from '../core/types';
+import type { Buffs, EngravingSetting, FixedTarget, Pet, Preset, Role, Row, Slots, SpeedSource, SpeedTarget } from '../core/types';
 import type { UpdatePreset } from './App';
 import { Check, LevelSelect, NumInput, Seg, Select, Switch } from './controls';
 
@@ -13,14 +13,6 @@ const PETS: readonly { value: Pet; label: string }[] = [
   { value: 'swift', label: '신속' },
   { value: 'prow', label: '기량' },
   { value: 'none', label: '없음' },
-];
-
-const MY_PETS: readonly { value: Stat | 'none'; label: string }[] = [
-  { value: 'none', label: '없음' },
-  { value: 'crit', label: '치명' },
-  { value: 'spec', label: '특화' },
-  { value: 'swift', label: '신속' },
-  { value: 'prow', label: '기량' },
 ];
 
 const FEASTS: readonly { value: '0' | '5' | '6'; label: string }[] = [
@@ -147,44 +139,24 @@ const ROW_KIND_LABEL: Record<Row['kind'], string> = {
   spec: '특화 연동',
 };
 
-const emptyCurrent = (): Current => ({ points: { crit: 0, spec: 0, swift: 0, prow: 0 }, pet: 'none', picks: [] });
-
 export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset }) {
   const setRows = (change: (rows: Row[]) => Row[]) => update((p) => ({ ...p, rows: change(p.rows) }));
   const setBuffs = (patch: Partial<Buffs>) => update((p) => ({ ...p, buffs: { ...p.buffs, ...patch } }));
   const setEngraving = (id: string, patch: Partial<EngravingSetting>) =>
     update((p) => ({ ...p, engravings: { ...p.engravings, [id]: { ...settingOf(p.engravings, id), ...patch } } }));
-  // 내 세팅은 표의 칸에 바로 적는다. 처음 적는 순간 생긴다.
-  const setMine = (change: (current: Current) => Current) =>
-    update((p) => ({ ...p, current: change(p.current ?? emptyCurrent()) }));
 
-  const mine = preset.current;
-  const mineSum = mine ? STATS.reduce((sum, key) => sum + mine.points[key], 0) : 0;
   const lockedCount = ENGRAVINGS.filter((item) => settingOf(preset.engravings, item.id).role === 'locked').length;
   const lockedOver = lockedCount > damageSlots(preset).length;
 
   return (
     <section className="setup" aria-label="세팅">
       <div className="sec">
-        <h2>
-          특성
-          {mine && mineSum !== POINT_TOTAL && (
-            <small className="warn-t n">
-              내 포인트 합 {mineSum} / {POINT_TOTAL}
-            </small>
-          )}
-          {mine && (
-            <button type="button" className="btn sm end" onClick={() => update((p) => ({ ...p, current: null }))}>
-              내 세팅 지우기
-            </button>
-          )}
-        </h2>
+        <h2>특성</h2>
         <table className="stat-t">
           <thead>
             <tr>
               <th />
               <th>기본값</th>
-              <th>내 포인트</th>
               <th>최소</th>
               <th>최대</th>
             </tr>
@@ -200,17 +172,6 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
                     value={preset.base[key]}
                     min={0}
                     onChange={(value) => update((p) => ({ ...p, base: { ...p.base, [key]: num(value) } }))}
-                  />
-                </td>
-                <td>
-                  <NumInput
-                    label={`내 ${STAT_LABEL[key]} 포인트`}
-                    nullable
-                    integer
-                    min={0}
-                    max={POINT_MAX}
-                    value={mine ? mine.points[key] : null}
-                    onChange={(value) => setMine((c) => ({ ...c, points: { ...c.points, [key]: num(value) } }))}
                   />
                 </td>
                 <td>
@@ -240,8 +201,6 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
         <div className="line">
           <span className="lbl">펫</span>
           <Select label="펫" value={preset.pet} options={PETS} onChange={(pet) => update((p) => ({ ...p, pet }))} />
-          <span className="lbl gap">내 펫</span>
-          <Select label="내 펫" value={mine?.pet ?? 'none'} options={MY_PETS} onChange={(pet) => setMine((c) => ({ ...c, pet }))} />
         </div>
         <div className="line">
           <Check label="서포터 공이속 9%" on={preset.buffs.support} onChange={(support) => setBuffs({ support })} />
@@ -294,56 +253,20 @@ export function Setup({ preset, update }: { preset: Preset; update: UpdatePreset
           각인
           {lockedOver && <small className="warn-t">고정이 칸보다 많음</small>}
         </h2>
-        <table className="slot-t">
-          <thead>
-            <tr>
-              <th>칸</th>
-              <th>단계</th>
-              <th>내 각인</th>
-            </tr>
-          </thead>
-          <tbody>
-            {preset.slots.map((level, slot) => {
-              const here = mine?.picks.find((pick) => pick.slot === slot)?.id ?? '';
-              const elsewhere = new Set((mine?.picks ?? []).filter((pick) => pick.slot !== slot).map((pick) => pick.id));
-              const options = [
-                { value: '', label: '—' },
-                ...ENGRAVINGS.filter((item) => !elsewhere.has(item.id)).map((item) => ({ value: item.id, label: item.name })),
-              ];
-              return (
-                <tr key={slot}>
-                  <th scope="row" className="n">
-                    {slot + 1}
-                  </th>
-                  <td>
-                    <LevelSelect
-                      label={`${slot + 1}번 칸 단계`}
-                      max={SLOT_MAX}
-                      value={level}
-                      onChange={(next) =>
-                        update((p) => ({ ...p, slots: p.slots.map((was, i) => (i === slot ? next : was)) as Slots }))
-                      }
-                    />
-                  </td>
-                  <td>
-                    <Select
-                      label={`${slot + 1}번 칸의 내 각인`}
-                      className="slot-sel"
-                      value={here}
-                      options={options}
-                      onChange={(id) =>
-                        setMine((c) => {
-                          const picks = c.picks.filter((pick) => pick.slot !== slot);
-                          return { ...c, picks: id ? [...picks, { id, slot }] : picks };
-                        })
-                      }
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="line">
+          <span className="lbl">칸 단계</span>
+          {preset.slots.map((level, slot) => (
+            <LevelSelect
+              key={slot}
+              label={`${slot + 1}번 칸 단계`}
+              max={SLOT_MAX}
+              value={level}
+              onChange={(next) =>
+                update((p) => ({ ...p, slots: p.slots.map((was, i) => (i === slot ? next : was)) as Slots }))
+              }
+            />
+          ))}
+        </div>
         <div className="line">
           <span className="lbl">딜 아닌 각인</span>
           <LevelSelect label="딜 아닌 각인 수" max={SLOT_COUNT} value={preset.utility} onChange={(utility) => update((p) => ({ ...p, utility }))} />
