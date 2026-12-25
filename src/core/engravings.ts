@@ -61,7 +61,7 @@ export const GROUP_LABEL: Record<EngravingGroup, { name: string; share: string }
   skill: { name: '스킬 조건', share: '그 스킬의 딜 비중' },
   direction: { name: '방향 조건', share: '그 방향의 딜 비중' },
   state: { name: '상태 조건', share: '유지율' },
-  other: { name: '기타', share: '고정으로만' },
+  other: { name: '기타', share: '' },
 };
 
 const NONE: readonly number[] = [];
