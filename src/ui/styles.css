@@ -484,6 +484,12 @@ h2 .seg button.on {
   white-space: nowrap;
 }
 
+/* 유효율이 0인 버프 — 계산에 안 들어간다. 유효율 칸만 또렷하게 둔다 */
+.sup-t .buff.off .name,
+.sup-t .buff.off td:not(:last-child) .num {
+  opacity: 0.45;
+}
+
 .sup-t .buff + .who td {
   padding-top: 5px;
 }

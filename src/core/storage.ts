@@ -15,15 +15,18 @@ import {
   noWeights,
 } from './constants';
 import { ENGRAVINGS, canBeCandidate, defaultSetting, hasShare, type EngravingDef } from './engravings';
-import type { EngravingSetting, Preset, Role, Row, Slots, Stat, SupportSpecs, SupporterId } from './types';
+import type { EngravingSetting, Preset, Role, Row, Slots, Stat, SupportBuff, SupportSpecs, SupporterId } from './types';
 
 const KEY = 'arkcalc.v3';
 const BROKEN_KEY = 'arkcalc.v3.broken';
 
 export type Theme = 'dark' | 'light';
 
+/** 저장 꼴의 번호. 2부터 서포터의 버프 표를 고친 값만 든다. */
+const VERSION = 2;
+
 export interface Store {
-  version: 1;
+  version: 2;
   activeId: string;
   theme: Theme;
   /**
@@ -31,7 +34,10 @@ export interface Store {
    * 프리셋의 engravings[id].book은 늘 이 값을 따른다(withBooks) — 계산은 프리셋만 보면 된다.
    */
   books: Record<string, number>;
-  /** 서포터마다의 버프 표. 서포터는 캐릭터가 바뀌어도 같으니 여기에 한 벌만 둔다. */
+  /**
+   * 서포터마다의 버프 표. 서포터는 캐릭터가 바뀌어도 같으니 여기에 한 벌만 둔다.
+   * 저장할 때는 처음 값과 다른 숫자만 적는다(supportEdits) — 처음 값이 바뀌면 안 고친 칸은 따라간다.
+   */
   supports: SupportSpecs;
   presets: Preset[];
 }
@@ -246,7 +252,7 @@ export function sanitizePreset(raw: unknown): Preset | null {
 
 function freshStore(): Store {
   const preset = defaultPreset('새 프리셋');
-  return { version: 1, activeId: preset.id, theme: 'dark', books: {}, supports: defaultSupports(), presets: [preset] };
+  return { version: VERSION, activeId: preset.id, theme: 'dark', books: {}, supports: defaultSupports(), presets: [preset] };
 }
 
 /**
@@ -272,6 +278,26 @@ function readSupports(raw: unknown): SupportSpecs {
   return specs;
 }
 
+const BUFF_NUMBERS = ['atk', 'move', 'attack', 'crit', 'rate'] as const;
+
+/** 버프 표에서 처음 값과 다른 숫자만 추린다. 고친 것이 없는 버프와 서포터는 빠진다. */
+export function supportEdits(specs: SupportSpecs): Partial<Record<SupporterId, Partial<SupportBuff>[]>> {
+  const defaults = defaultSupports();
+  const out: Partial<Record<SupporterId, Partial<SupportBuff>[]>> = {};
+  for (const id of SUPPORTER_IDS) {
+    const edits: Partial<SupportBuff>[] = [];
+    for (const buff of specs[id]) {
+      const base = defaults[id].find((item) => item.id === buff.id);
+      if (!base) continue;
+      const edit: Partial<SupportBuff> = { id: buff.id };
+      for (const key of BUFF_NUMBERS) if (buff[key] !== base[key]) edit[key] = buff[key];
+      if (Object.keys(edit).length > 1) edits.push(edit);
+    }
+    if (edits.length > 0) out[id] = edits;
+  }
+  return out;
+}
+
 /** 저장분을 읽어 쓸 수 있는 꼴로 만든다. 못 쓰는 모양이면 던진다. */
 export function readStore(parsed: unknown): Store {
   if (!isObject(parsed) || !Array.isArray(parsed.presets)) throw new Error('모양이 다르다');
@@ -286,7 +312,9 @@ export function readStore(parsed: unknown): Store {
   }
   const presets = read.map((preset) => withBooks(preset, books));
   const activeId = presets.some((preset) => preset.id === parsed.activeId) ? text(parsed.activeId) : presets[0].id;
-  return { version: 1, activeId, theme: parsed.theme === 'light' ? 'light' : 'dark', books, supports: readSupports(parsed.supports), presets };
+  // 2 앞의 저장분은 버프 표를 처음 값까지 통째로 들었다. 고친 것과 안 고친 것을 가릴 수 없으니 버리고 처음 값에서 시작한다.
+  const supports = readSupports(parsed.version === VERSION ? parsed.supports : null);
+  return { version: VERSION, activeId, theme: parsed.theme === 'light' ? 'light' : 'dark', books, supports, presets };
 }
 
 export function loadStore(): Store {
@@ -312,7 +340,7 @@ export function loadStore(): Store {
 
 export function saveStore(store: Store): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(store));
+    localStorage.setItem(KEY, JSON.stringify({ ...store, supports: supportEdits(store.supports) }));
   } catch {
     /* 저장이 막힌 브라우저에서는 이번 방문 동안만 유지된다 */
   }

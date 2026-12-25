@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate } from './calc';
-import { defaultSupports, noWeights } from './constants';
+import { applyRateGuess, defaultSupports, noWeights } from './constants';
 import { ENGRAVING_BY_ID, engravingValue } from './engravings';
 import { FIVE, NO_BUFFS, critLink, fixed, pick, preset, specLink, speedLink, speedRows, still } from './fixtures';
 import type { Metrics, SupporterId } from './types';
+
+/** 짧은 버프의 유효율을 가동률로 채운 버프 표. 처음 값은 그 버프들이 0이다. */
+const GUESSED = applyRateGuess(defaultSupports(), true);
 
 /** 그 서포터 하나와만 간다. */
 const only = (id: SupporterId) => ({ ...noWeights(), [id]: 1 });
@@ -180,9 +183,12 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     const plain = evaluate(preset({}), cand);
     const withBuffs = (buffs: Partial<typeof NO_BUFFS>) => evaluate(preset({ buffs: { ...NO_BUFFS, ...buffs } }), cand);
 
-    // 만찬과 바드: 지원 효과가 공격·이동 속도 9, 천상의 연주가 공격 속도 8 × 유효율 59%.
+    // 만찬과 바드: 지원 효과가 공격·이동 속도 9. 천상의 연주(공격 속도 8)는 유효율 0에서 시작한다.
     const bard = withBuffs({ feast: 5, weights: only('bard') });
-    expect(bard.atk - plain.atk).toBeCloseTo(14 + 8 * 0.59, 9);
+    expect(bard.atk - plain.atk).toBeCloseTo(14, 9);
+    // 가동률로 채우면 그 몫이 붙는다 — 8 × 59%.
+    const filled = evaluate(preset({ buffs: { ...NO_BUFFS, feast: 5, weights: only('bard') } }), cand, GUESSED);
+    expect(filled.atk - plain.atk).toBeCloseTo(14 + 8 * 0.59, 9);
     expect(bard.move - plain.move).toBeCloseTo(14, 9);
     expect(bard.critRate).toBeCloseTo(plain.critRate, 9);
     expect(withBuffs({ feast: 6 }).move - plain.move).toBeCloseTo(6, 9);
@@ -223,7 +229,9 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     // 꺼져 있으면 24%, 켜지면 상한 40%를 넘는다.
     const cand = { points: { crit: 16, spec: 0, swift: 8, prow: 8 }, pet: 'none' as const, picks: [pick('raid-captain')] };
     const withMove = (move: number) => evaluate(preset({ rows: [fixed('moveSpeed', move)] }), cand);
-    const holy = evaluate(preset({ buffs: { ...NO_BUFFS, weights: only('holyknight') } }), cand);
+    const holy = evaluate(preset({ buffs: { ...NO_BUFFS, weights: only('holyknight') } }), cand, GUESSED);
+    // 처음 값(유효율 0)에서는 지원 효과만 받는다 — 꺼진 경우와 같다.
+    expect(evaluate(preset({ buffs: { ...NO_BUFFS, weights: only('holyknight') } }), cand).hit).toBeCloseTo(withMove(9).hit, 9);
     const on = withMove(9 + 24.6);
     const off = withMove(9);
     expect(on.move).toBeGreaterThan(40);
@@ -241,12 +249,12 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     const link = () => speedLink('atkSpeed', 150, 'critRate');
     // 신속 16 + 펫이면 공속이 31.5%다. 지원 효과 9%로 이미 상한이고, 천상의 연주는 넘치는 몫이라 치적을 못 올린다.
     const withAtk = (atk: number) => evaluate(preset({ rows: [link(), fixed('atkSpeed', atk), fixed('moveSpeed', 9)] }), cand);
-    const bard = evaluate(preset({ rows: [link()], buffs: { ...NO_BUFFS, weights: only('bard') } }), cand);
+    const bard = evaluate(preset({ rows: [link()], buffs: { ...NO_BUFFS, weights: only('bard') } }), cand, GUESSED);
     expect(bard.hit).toBeCloseTo(0.59 * withAtk(17).hit + 0.41 * withAtk(9).hit, 9);
     expect(bard.critRate).toBeCloseTo(withAtk(9).critRate, 9);
     // 신속 0이면 상한까지 멀어, 켜진 동안은 치적이 8 × 1.5 = 12 더 높다.
     const slow = { ...cand, points: { crit: 16, spec: 0, swift: 0, prow: 16 }, pet: 'none' as const };
-    const at = (rows: ReturnType<typeof fixed>[], buffs = NO_BUFFS) => evaluate(preset({ rows: [link(), ...rows], buffs }), slow);
+    const at = (rows: ReturnType<typeof fixed>[], buffs = NO_BUFFS) => evaluate(preset({ rows: [link(), ...rows], buffs }), slow, GUESSED);
     const mixed = at([], { ...NO_BUFFS, weights: only('bard') });
     const up = at([fixed('atkSpeed', 17), fixed('moveSpeed', 9)]);
     const down = at([fixed('atkSpeed', 9), fixed('moveSpeed', 9)]);
@@ -257,7 +265,7 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
 
   it('서포터 — 전체 평균은 서포터마다의 값을 가중치로 평균 낸다. 버프 표를 고치면 그 값으로 계산한다', () => {
     const cand = { points: { crit: 12, spec: 0, swift: 8, prow: 12 }, pet: 'crit' as const, picks: [pick('raid-captain'), pick('adrenaline')] };
-    const at = (weights: Record<SupporterId, number>, specs = defaultSupports()) =>
+    const at = (weights: Record<SupporterId, number>, specs = GUESSED) =>
       evaluate(preset({ buffs: { ...NO_BUFFS, weights } }), cand, specs);
     const e = at(only('eadalin'));
     const a = at(only('azakiel'));
@@ -273,7 +281,7 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     const specs = defaultSupports();
     const moon = specs.artist.find((buff) => buff.id === 'setting-moon');
     if (!moon) throw new Error('저무는 달이 없다');
-    const before = at(only('artist'));
+    const before = at(only('artist'), defaultSupports());
     moon.rate = 40;
     const after = at(only('artist'), specs);
     expect(before.move - after.move).toBeCloseTo(10 * 0.5, 9);

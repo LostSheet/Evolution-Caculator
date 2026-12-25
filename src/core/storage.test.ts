@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultPreset, readStore, sanitizePreset, withBooks } from './storage';
+import { applyRateGuess, defaultSupports } from './constants';
+import { defaultPreset, readStore, sanitizePreset, supportEdits, withBooks } from './storage';
 
 const buffsOf = (buffs: unknown) => sanitizePreset({ id: 'a', name: '가', buffs })?.buffs;
 
@@ -93,12 +94,15 @@ describe('서포터', () => {
     expect(weights({})).toEqual(none);
   });
 
-  it('버프 표는 저장소에 한 벌 — 없으면 기본값, 있으면 숫자만 가져온다', () => {
+  it('버프 표는 저장소에 한 벌 — 없으면 처음 값, 있으면 숫자만 가져온다', () => {
     const fresh = readStore({ presets: [{ id: 'a', name: '가' }] });
-    expect(fresh.supports.artist.map((buff) => [buff.id, buff.move, buff.rate])).toEqual([['common', 9, 100], ['orchid', 0, 50], ['setting-moon', 10, 90]]);
+    // 짧은 버프(난치기)는 유효율 0에서 시작하고, 저무는 달은 90이다.
+    expect(fresh.supports.artist.map((buff) => [buff.id, buff.move, buff.rate])).toEqual([['common', 9, 100], ['orchid', 0, 0], ['setting-moon', 10, 90]]);
+    expect(fresh.supports.holyknight.map((buff) => buff.rate)).toEqual([100, 0, 0]);
     expect(fresh.supports.eadalin[0]).toMatchObject({ atk: 20, move: 10, crit: 9, rate: 100 });
 
     const saved = readStore({
+      version: 2,
       supports: {
         artist: [{ id: 'setting-moon', label: '바꾼 이름', move: 12, rate: 140 }, { id: 'gone', move: 99, rate: 50 }],
         eadalin: 'broken',
@@ -111,5 +115,31 @@ describe('서포터', () => {
     expect(saved.supports.artist).toHaveLength(3);
     expect(saved.supports.eadalin[0].atk).toBe(20);
   });
-});
 
+  it('저장분에는 고친 숫자만 든다 — 처음 값이 바뀌면 안 고친 칸은 따라간다', () => {
+    expect(supportEdits(defaultSupports())).toEqual({});
+    const specs = defaultSupports();
+    specs.artist[2].rate = 70;
+    specs.eadalin[0].atk = 18;
+    specs.eadalin[0].crit = 0;
+    const edits = supportEdits(specs);
+    expect(edits).toEqual({ artist: [{ id: 'setting-moon', rate: 70 }], eadalin: [{ id: 'radiant-blessing', atk: 18, crit: 0 }] });
+    // 다시 읽으면 고친 꼴 그대로다.
+    expect(readStore({ version: 2, supports: edits, presets: [{ id: 'a', name: '가' }] }).supports).toEqual(specs);
+    // 가동률로 채운 것도 고친 것이다.
+    expect(supportEdits(applyRateGuess(defaultSupports(), true)).holyknight).toEqual([
+      { id: 'heavenly-blessing', rate: 53 },
+      { id: 'holy-protection', rate: 67 },
+    ]);
+  });
+
+  it('2 앞의 저장분은 버프 표를 통째로 들었다 — 버리고 처음 값에서 시작한다', () => {
+    const old = readStore({
+      version: 1,
+      supports: { holyknight: [{ id: 'holy-protection', atk: 0, move: 24.6, attack: 0, crit: 0, rate: 67 }], artist: [{ id: 'setting-moon', rate: 40 }] },
+      presets: [{ id: 'a', name: '가' }],
+    });
+    expect(old.supports).toEqual(defaultSupports());
+    expect(old.version).toBe(2);
+  });
+});

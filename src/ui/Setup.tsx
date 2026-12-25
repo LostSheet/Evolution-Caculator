@@ -5,6 +5,7 @@ import {
   CRIT_SYNERGY,
   HUMAN_SUPPORTERS,
   POINT_MAX,
+  RATE_GUESS,
   SLOT_COUNT,
   SLOT_MAX,
   STATS,
@@ -13,7 +14,9 @@ import {
   SUPPORTER_LABEL,
   SYNERGY_MAX,
   WEIGHT_MAX,
+  applyRateGuess,
   defaultSupports,
+  usesRateGuess,
 } from '../core/constants';
 import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, canBeCandidate, hasShare, isUsable, settingOf } from '../core/engravings';
 import { damageSlots } from '../core/search';
@@ -294,7 +297,7 @@ function Supporters({
                 </tr>
                 {open === id &&
                   buffs.map((buff) => (
-                    <tr key={buff.id} className="buff">
+                    <tr key={buff.id} className={`buff ${buff.rate > 0 ? '' : 'off'}`}>
                       <td colSpan={2} className="name">
                         {buff.label}
                       </td>
@@ -334,6 +337,17 @@ function Supporters({
           })}
         </tbody>
       </table>
+      {/* 짧은 버프는 잰 자료가 없어 유효율 0에서 시작한다. 쿨타임으로 셈한 가동률을 한 번에 채우거나 비운다. */}
+      <div className="line">
+        <Check
+          label="짧은 버프의 유효율을 가동률로 채운다"
+          on={usesRateGuess(specs)}
+          onChange={(on) => {
+            const next = applyRateGuess(specs, on);
+            for (const id of SUPPORTER_IDS) if (RATE_GUESS[id]) setSupport(id, next[id]);
+          }}
+        />
+      </div>
     </div>
   );
 }
