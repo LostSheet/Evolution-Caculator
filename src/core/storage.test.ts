@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyRateGuess, defaultSupports } from './constants';
-import { defaultPreset, readStore, sanitizePreset, supportEdits, withBooks } from './storage';
+import { defaultPreset, readStore, sanitizePreset, supportEdits, withBase, withBooks } from './storage';
 
 const buffsOf = (buffs: unknown) => sanitizePreset({ id: 'a', name: '가', buffs })?.buffs;
 
@@ -141,5 +141,38 @@ describe('서포터', () => {
     });
     expect(old.supports).toEqual(defaultSupports());
     expect(old.version).toBe(2);
+  });
+});
+
+describe('특성 기본값은 전체가 같이 쓴다', () => {
+  const base = (crit: number, spec = 76, swift = 76, prow = 76) => ({ crit, spec, swift, prow });
+
+  it('프리셋의 기본값을 공용 값에 맞춘다. 다른 것은 건드리지 않는다', () => {
+    const preset = { ...defaultPreset('가'), base: base(90), utility: 2 };
+    const out = withBase(preset, base(76, 80));
+    expect(out.base).toEqual(base(76, 80));
+    expect(out.utility).toBe(2);
+    expect(out.name).toBe('가');
+  });
+
+  it('공용 값이 없던 저장분 — 특성마다 가장 많이 적힌 값, 수가 같으면 보고 있던 프리셋의 값', () => {
+    const store = readStore({
+      activeId: 'c',
+      presets: [
+        { id: 'a', name: '가', base: base(76, 76, 76, 100) },
+        { id: 'b', name: '나', base: base(76, 76, 90, 76) },
+        { id: 'c', name: '다', base: base(120, 76, 90, 50) },
+      ],
+    });
+    // 치명 76이 둘, 신속 90이 둘. 기량은 셋이 다 달라 보고 있던 '다'의 50.
+    expect(store.base).toEqual(base(76, 76, 90, 50));
+    for (const preset of store.presets) expect(preset.base).toEqual(store.base);
+  });
+
+  it('공용 값이 있으면 그것을 따른다. 처음 만든 저장소는 76이다', () => {
+    const store = readStore({ base: { crit: 80, spec: -5, swift: 'x' }, presets: [{ id: 'a', name: '가', base: base(200) }] });
+    expect(store.base).toEqual(base(80, 0, 76, 76));
+    expect(store.presets[0].base).toEqual(store.base);
+    expect(readStore({ presets: [{ id: 'a', name: '가' }] }).base).toEqual(base(76));
   });
 });

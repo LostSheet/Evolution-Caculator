@@ -35,6 +35,11 @@ export interface Store {
    */
   books: Record<string, number>;
   /**
+   * 특성 기본값(포인트를 안 준 치명 · 특화 · 신속 · 기량). 모든 캐릭터가 같아서 여기에 한 벌만 둔다.
+   * 프리셋의 base는 늘 이 값을 따른다(withBase).
+   */
+  base: Record<Stat, number>;
+  /**
    * 서포터마다의 버프 표. 서포터는 캐릭터가 바뀌어도 같으니 여기에 한 벌만 둔다.
    * 저장할 때는 처음 값과 다른 숫자만 적는다(supportEdits) — 처음 값이 바뀌면 안 고친 칸은 따라간다.
    */
@@ -83,6 +88,28 @@ export function withBooks(preset: Preset, books: Readonly<Record<string, number>
     engravings[def.id] = { ...(own ?? defaultSetting(def)), book };
   }
   return { ...preset, engravings };
+}
+
+/** 프리셋의 특성 기본값을 공용 값에 맞춘다. */
+export function withBase(preset: Preset, base: Readonly<Record<Stat, number>>): Preset {
+  return { ...preset, base: { ...base } };
+}
+
+/**
+ * 공용 특성 기본값이 없던 때의 저장분에서 뽑는다. 특성마다 프리셋들이 가장 많이 적은 값을 쓰고,
+ * 수가 같으면 보고 있던 프리셋의 값을 쓴다.
+ */
+function baseFrom(presets: readonly Preset[], activeId: string): Record<Stat, number> {
+  const active = presets.find((preset) => preset.id === activeId) ?? presets[0];
+  const out = { ...active.base };
+  for (const key of STATS) {
+    const seen = new Map<number, number>();
+    for (const preset of presets) seen.set(preset.base[key], (seen.get(preset.base[key]) ?? 0) + 1);
+    let best = active.base[key];
+    for (const [value, count] of seen) if (count > (seen.get(best) ?? 0)) best = value;
+    out[key] = best;
+  }
+  return out;
 }
 
 /** 공용 유물 단계가 없던 때의 저장분에서 뽑는다. 각인서는 줄어들지 않으니 프리셋들 가운데 가장 높은 값을 쓴다. */
@@ -252,7 +279,7 @@ export function sanitizePreset(raw: unknown): Preset | null {
 
 function freshStore(): Store {
   const preset = defaultPreset('새 프리셋');
-  return { version: VERSION, activeId: preset.id, theme: 'dark', books: {}, supports: defaultSupports(), presets: [preset] };
+  return { version: VERSION, activeId: preset.id, theme: 'dark', books: {}, base: { ...preset.base }, supports: defaultSupports(), presets: [preset] };
 }
 
 /**
@@ -310,11 +337,18 @@ export function readStore(parsed: unknown): Store {
   } else {
     books = booksFrom(read);
   }
-  const presets = read.map((preset) => withBooks(preset, books));
-  const activeId = presets.some((preset) => preset.id === parsed.activeId) ? text(parsed.activeId) : presets[0].id;
+  const activeId = read.some((preset) => preset.id === parsed.activeId) ? text(parsed.activeId) : read[0].id;
+  let base: Record<Stat, number>;
+  if (isObject(parsed.base)) {
+    base = { crit: 76, spec: 76, swift: 76, prow: 76 };
+    for (const key of STATS) base[key] = Math.max(0, finite(parsed.base[key], 76));
+  } else {
+    base = baseFrom(read, activeId);
+  }
+  const presets = read.map((preset) => withBase(withBooks(preset, books), base));
   // 2 앞의 저장분은 버프 표를 처음 값까지 통째로 들었다. 고친 것과 안 고친 것을 가릴 수 없으니 버리고 처음 값에서 시작한다.
   const supports = readSupports(parsed.version === VERSION ? parsed.supports : null);
-  return { version: VERSION, activeId, theme: parsed.theme === 'light' ? 'light' : 'dark', books, supports, presets };
+  return { version: VERSION, activeId, theme: parsed.theme === 'light' ? 'light' : 'dark', books, base, supports, presets };
 }
 
 export function loadStore(): Store {

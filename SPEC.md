@@ -134,7 +134,7 @@ type SupportSpecs = Record<SupporterId, SupportBuff[]>;
 interface Preset {
   id: string;
   name: string;
-  base: Record<Stat, number>;                 // 기본 특성. 기본값 76
+  base: Record<Stat, number>;                 // 기본 특성. 기본값 76. 전체 공용 값(Store.base)을 따른다
   range: Record<Stat, [number, number]>;      // 포인트 최소·최대. 기본 [0,16], 특화만 [0,0]
   pet: Pet;                                   // 기본 'auto'
   buffs: {
@@ -151,12 +151,15 @@ interface Preset {
 ```
 
 - 효과 줄의 `share: null`은 그 줄이 전체에 걸린다는 뜻이다. 숫자면 일부 스킬에만 걸리고, 그 숫자가 딜 비중(%)이다.
-- 저장: `localStorage` 키 `arkcalc.v3`에 `{ version: 2, activeId, theme, books, supports, presets }`.
+- 저장: `localStorage` 키 `arkcalc.v3`에 `{ version: 2, activeId, theme, books, base, supports, presets }`.
 - **유물 단계는 전체가 같이 쓴다.** `books: Record<각인 id, 0~4>`가 한 벌뿐인 원본이고, 모든 프리셋의
   `engravings[id].book`은 늘 그 값을 따른다(`withBooks`) — 그래서 계산은 프리셋만 보면 된다.
   어느 프리셋에서 유물 단계를 바꾸든 전부 같이 바뀌고, 새로 만들거나 복제한 프리셋도 그 값으로 시작한다.
   역할과 비중은 프리셋마다 따로다. `books`가 없던 저장분은 프리셋들 가운데 가장 높은 단계로 맞춘다(각인서는 줄어들지 않는다).
   바뀔 때마다 300ms 뒤 저장. 읽다가 깨져 있으면 원문을 `arkcalc.v3.broken`에 옮기고 새로 시작한다.
+- **특성 기본값도 전체가 같이 쓴다.** `base: Record<Stat, number>`가 한 벌뿐이고 모든 프리셋의 `base`가 그 값을 따른다
+  (`withBase`). 포인트를 안 준 특성 수치는 캐릭터가 달라도 같기 때문이다. 어느 프리셋에서 바꾸든 전부 같이 바뀐다.
+  `base`가 없던 저장분은 특성마다 프리셋들이 가장 많이 적은 값을 쓰고, 수가 같으면 보고 있던 프리셋의 값을 쓴다.
 - **서포터의 버프 표도 전체가 같이 쓴다.** `supports: SupportSpecs`가 한 벌뿐이다 — 캐릭터가 바뀌어도 서포터는 같다.
   가중치(`buffs.weights`)는 프리셋마다 따로다. 저장분에서는 숫자(공속 · 이속 · 공격력 · 치적 · 유효율)만 읽고,
   어떤 버프가 있는지와 그 이름은 코드가 정한다. `supports`가 없거나 빠진 버프는 처음 값(5.1)이다.
@@ -228,14 +231,14 @@ interface Preset {
 
 **특성**
 
-| | 기본값 | 최소 | 최대 |
+| | 기본값(공용) | 최소 | 최대 |
 |---|---|---|---|
 | 치명 | 76 | 0 | 16 |
 | 특화 | 76 | 0 | 0 |
 | 신속 | 76 | 0 | 16 |
 | 기량 | 76 | 0 | 16 |
 
-- 기본값은 숫자 입력(0 이상). 최소·최대는 탐색 범위(0~16 정수, 최소 ≤ 최대로 묶는다).
+- 기본값은 숫자 입력(0 이상)이고 **모든 프리셋이 같이 쓴다**(3장). 최소·최대는 프리셋마다의 탐색 범위(0~16 정수, 최소 ≤ 최대로 묶는다).
 - `펫` 선택: 자동 · 치명 · 특화 · 신속 · 기량 · 없음.
 - 받는 버프 두 줄. 서포터는 아래에 구획이 따로 있다.
   - `만찬 공이속 [없음 ｜ 5% ｜ 6%]`.

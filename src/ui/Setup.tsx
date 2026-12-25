@@ -363,6 +363,7 @@ export function Setup({
   preset,
   update,
   setBook,
+  setBase,
   supports,
   setSupport,
 }: {
@@ -370,6 +371,8 @@ export function Setup({
   update: UpdatePreset;
   /** 유물 단계는 프리셋이 아니라 전체의 것이라 따로 받는다. */
   setBook: (id: string, book: number) => void;
+  /** 특성 기본값도 전체의 것이다 — 모든 캐릭터가 같다. */
+  setBase: (key: Stat, value: number) => void;
   /** 서포터의 버프 표도 전체의 것이다. */
   supports: SupportSpecs;
   setSupport: (id: SupporterId, buffs: SupportBuff[]) => void;
@@ -392,7 +395,7 @@ export function Setup({
           <thead>
             <tr>
               <th />
-              <th>기본값</th>
+              <th>기본값(공용)</th>
               <th>최소</th>
               <th>최대</th>
             </tr>
@@ -407,7 +410,7 @@ export function Setup({
                     className="wide"
                     value={preset.base[key]}
                     min={0}
-                    onChange={(value) => update((p) => ({ ...p, base: { ...p.base, [key]: num(value) } }))}
+                    onChange={(value) => setBase(key, num(value))}
                   />
                 </td>
                 <td>
