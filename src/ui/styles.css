@@ -808,6 +808,12 @@ h2 .seg button.on {
   stroke-linejoin: round;
 }
 
+/* 전체 곡선 — 조건 곡선과 갈릴 때만 따로, 흐리게 */
+.chart-svg .ln.outer {
+  stroke: var(--ink3);
+  stroke-width: 1.2;
+}
+
 .chart-svg .ghost {
   fill: none;
   stroke: var(--ink);
@@ -820,6 +826,12 @@ h2 .seg button.on {
   fill: var(--solid);
   stroke: var(--ink);
   stroke-width: 1.4;
+}
+
+/* 조건 밖의 점 */
+.chart-svg .vx.faint {
+  stroke: var(--ink3);
+  stroke-width: 1.2;
 }
 
 .chart-svg .vx.hv {
@@ -908,9 +920,37 @@ h2 .seg button.on {
   text-align: left;
 }
 
-.list td:nth-child(2),
-.list th:nth-child(2) {
+.list .c {
   text-align: center;
+}
+
+/* 조건에 맞는 줄의 표시 */
+.list .ok {
+  color: var(--gold-t);
+  font-weight: 600;
+}
+
+/* 조건 밖의 줄 — 전체 곡선에는 있지만 조건에 안 맞는다. 견주라고 남겨 둔 것이라 흐리게 */
+.list tbody tr.out td,
+.list tbody tr.out .pos,
+.list tbody tr.out .neg,
+.list tbody tr.out .picks,
+.list tbody tr.out .picks .new {
+  color: var(--ink3);
+  font-weight: 400;
+}
+
+/* 기준 줄에 붙는 꼬리표 — 조건 밖 · 곡선 아래 */
+.list .tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  font-family: var(--font);
+  font-size: 11.5px;
+  line-height: 17px;
+  color: var(--note);
+  border: 1px solid var(--note);
+  border-radius: 3px;
 }
 
 .list tbody tr {

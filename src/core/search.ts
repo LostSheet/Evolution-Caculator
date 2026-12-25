@@ -232,10 +232,25 @@ export interface Scan {
   lockedOver: boolean;
   /** 조건을 통과한 후보 수 — 이 몫에서. */
   passed: number;
+  /** 조건에 맞는 후보끼리의 프론티어 — 전체 평균. */
   main: RawFront;
+  /** 조건을 보지 않은 프론티어. 조건이 하나도 없으면 main과 같아서 따로 세우지 않는다(null). */
+  free: RawFront | null;
   /** 서포터마다 — scenarios와 같은 순서. */
-  each: { passed: number; front: RawFront }[];
+  each: { passed: number; front: RawFront; free: RawFront | null }[];
 }
+
+/** 조건(최소 치적 · 공속 · 이속)에 걸리는가. 속도는 상한을 적용한 값으로 본다. */
+export function failsCond(cond: Preset['cond'], critRate: number, atk: number, move: number): boolean {
+  return (
+    (cond.critMin != null && critRate < cond.critMin) ||
+    (cond.atkMin != null && Math.min(atk, SPEED_CAP) < cond.atkMin) ||
+    (cond.moveMin != null && Math.min(move, SPEED_CAP) < cond.moveMin)
+  );
+}
+
+/** 조건이 하나라도 걸려 있는가. */
+export const hasCond = (cond: Preset['cond']): boolean => cond.critMin != null || cond.atkMin != null || cond.moveMin != null;
 
 /**
  * 후보를 훑어 프론티어를 세운다. part를 주면 그 몫만 훑는다 — 여러 워커가 나눠 돌리고 finish가 합친다.
@@ -246,7 +261,7 @@ export function scan(preset: Preset, options: SearchOptions = {}, part: Part = {
   const slots = damageSlots(preset);
   const lockedIndex = pool.flatMap((entry, index) => (entry.locked ? [index] : []));
   const freeIndex = pool.flatMap((entry, index) => (entry.locked ? [] : [index]));
-  if (lockedIndex.length > slots.length) return { count: 0, total: 0, lockedOver: true, passed: 0, main: empty(), each: [] };
+  if (lockedIndex.length > slots.length) return { count: 0, total: 0, lockedOver: true, passed: 0, main: empty(), free: null, each: [] };
 
   // 같이 가는 서포터마다 한 벌. 둘 이상이면 서포터마다의 프론티어와 전체 평균의 프론티어를 같이 세운다.
   const list = scenarios(preset, options.supports ?? defaultSupports());
@@ -302,6 +317,10 @@ export function scan(preset: Preset, options: SearchOptions = {}, part: Part = {
   const main = newFront();
   const fronts = list.map(() => newFront());
   const passedOf = list.map(() => 0);
+  // 조건이 걸려 있으면 조건을 보지 않은 프론티어도 같이 세운다 — 조건이 얼마를 내주게 하는지 견줄 상대다.
+  const conditioned = hasCond(preset.cond);
+  const freeMain = conditioned ? newFront() : null;
+  const freeFronts = conditioned ? list.map(() => newFront()) : null;
 
   // 서로 다른 경우만 계산한다. 받는 것이 같은 경우는 서포터가 달라도 한 번이면 된다.
   const unique = [...new Set(mixes.flatMap((mix) => mix.states))];
@@ -367,6 +386,7 @@ export function scan(preset: Preset, options: SearchOptions = {}, part: Part = {
           allMove = move;
           break;
         }
+        if (freeFronts) offer(freeFronts[i], hit, dps, b, s);
         if (!fails(critRate, atk, move)) {
           passedOf[i] += 1;
           offer(fronts[i], hit, dps, b, s);
@@ -378,6 +398,7 @@ export function scan(preset: Preset, options: SearchOptions = {}, part: Part = {
         allAtk += w * atk;
         allMove += w * move;
       }
+      if (freeMain) offer(freeMain, allHit, allDps, b, s);
       if (fails(allCrit, allAtk, allMove)) continue;
       passed += 1;
       offer(main, allHit, allDps, b, s);
@@ -398,8 +419,11 @@ export function scan(preset: Preset, options: SearchOptions = {}, part: Part = {
     lockedOver: false,
     passed,
     main: raw(main),
+    free: freeMain ? raw(freeMain) : null,
     // 서포터가 하나면 전체 평균이 곧 그 서포터다 — 따로 세우지 않았다.
-    each: multi ? fronts.map((front, i) => ({ passed: passedOf[i], front: raw(front) })) : [],
+    each: multi
+      ? fronts.map((front, i) => ({ passed: passedOf[i], front: raw(front), free: freeFronts ? raw(freeFronts[i]) : null }))
+      : [],
   };
 }
 
@@ -422,15 +446,25 @@ function mergeFronts(parts: readonly RawFront[]): RawFront {
 
 /** 훑은 몫들을 합쳐 결과로 만든다 — 프론티어의 점마다 화면 값과 서포터마다의 손해를 잰다. */
 export function finish(preset: Preset, options: SearchOptions, scans: readonly Scan[]): SearchResult {
-  if (scans.length === 0 || scans.some((item) => item.lockedOver)) return { count: 0, total: 0, passed: 0, front: [], supports: [], lockedOver: true };
+  if (scans.length === 0 || scans.some((item) => item.lockedOver)) {
+    return { count: 0, total: 0, passed: 0, front: [], free: [], supports: [], lockedOver: true };
+  }
   const list = scenarios(preset, options.supports ?? defaultSupports());
   const multi = list.length > 1 && scans.every((item) => item.each.length === list.length);
   const main = mergeFronts(scans.map((item) => item.main));
   const fronts = multi ? list.map((_, i) => mergeFronts(scans.map((item) => item.each[i].front))) : [];
+  // 조건을 보지 않은 프론티어. 조건이 없으면 몫들이 세우지 않았다.
+  const conditioned = scans.every((item) => item.free != null);
+  const freeMain = conditioned ? mergeFronts(scans.map((item) => item.free as RawFront)) : null;
+  const freeFronts =
+    conditioned && multi && scans.every((item) => item.each.every((part) => part.free != null))
+      ? list.map((_, i) => mergeFronts(scans.map((item) => item.each[i].free as RawFront)))
+      : null;
 
   const scratch = emptyMetrics();
   const probe = emptyMetrics();
-  const pointsOf = (front: RawFront, mix: Mix): FrontPoint[] =>
+  // within이 참이면 조건에 맞는 것끼리 세운 프론티어다 — 다시 따져 보지 않고 맞는 것으로 적는다.
+  const pointsOf = (front: RawFront, mix: Mix, within: boolean): FrontPoint[] =>
     front.cands.map((cand) => {
       const sums = bundle(cand.picks);
       const crit = statValue(preset, cand.points, cand.pet, 'crit');
@@ -446,20 +480,27 @@ export function finish(preset: Preset, options: SearchOptions, scans: readonly S
             return lossAgainst(fronts[j], probe.hit, probe.dps);
           })
         : [];
-      return { cand, m, loss };
+      return { cand, m, loss, ok: within || !failsCond(preset.cond, m.critRate, m.atk, m.move) };
     });
 
+  const average = averageMix(list);
+  const front = pointsOf(main, average, true);
   return {
     count: scans[0].count,
     total: scans[0].total,
     passed: scans.reduce((acc, item) => acc + item.passed, 0),
-    front: pointsOf(main, averageMix(list)),
+    front,
+    free: freeMain ? pointsOf(freeMain, average, false) : front,
     supports: multi
-      ? list.map((item, i) => ({
-          key: item.key as SupporterId,
-          passed: scans.reduce((acc, part) => acc + part.each[i].passed, 0),
-          front: pointsOf(fronts[i], item.mix),
-        }))
+      ? list.map((item, i) => {
+          const own = pointsOf(fronts[i], item.mix, true);
+          return {
+            key: item.key as SupporterId,
+            passed: scans.reduce((acc, part) => acc + part.each[i].passed, 0),
+            front: own,
+            free: freeFronts ? pointsOf(freeFronts[i], item.mix, false) : own,
+          };
+        })
       : [],
     lockedOver: false,
   };

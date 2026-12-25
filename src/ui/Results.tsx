@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { averageMix, evaluateMix, scenarios } from '../core/calc';
 import { BOOK_MAX, STATS, STAT_LABEL, STAT_SHORT, SUPPORTER_LABEL } from '../core/constants';
 import { engravingName, engravingShort } from '../core/engravings';
-import { candidateKey, damageSlots } from '../core/search';
+import { curvesDiffer, mergeRows, remake } from '../core/rows';
+import { candidateKey, damageSlots, failsCond, lossAgainst } from '../core/search';
 import { kneePoints, tradeFrom, tradeRatio } from '../core/trade';
 import type { Candidate, FrontPoint, Metrics, Preset, Stat, SupportSpecs, SupporterId } from '../core/types';
 import { Chart } from './Chart';
@@ -110,19 +111,48 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
   const { busy, result } = useSearch(preset, supports);
   const [view, setView] = useState<View>('avg');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  // 기준은 사용자가 '기준으로'를 눌러야만 바뀐다. 점을 옮겨 다녀도 곡선과 축은 그대로다.
-  const [baseKey, setBaseKey] = useState<string | null>(null);
+  // 사용자가 '기준으로'를 눌러 고른 기준. 세팅째로 기억해서, 조건이나 범위를 바꿔 곡선에서 빠져도 그대로 남는다.
+  // 고른 것이 없으면 전체 곡선의 한 방 1등이 기준이고, 그때는 1등이 바뀌면 기준도 따라간다.
+  const [picked, setPicked] = useState<Candidate | null>(null);
   const [ghost, setGhost] = useState<{ hit: number; dps: number }[] | null>(null);
   const fill = useFill();
   const listBox = useRef<HTMLDivElement>(null);
 
   // 서포터가 둘 이상일 때만 서포터마다의 결과가 있다. 보던 서포터가 빠지면 전체 평균으로 돌아간다.
   const active = useMemo(() => result?.supports.find((item) => item.key === view) ?? null, [result, view]);
+  // 조건에 맞는 것끼리의 곡선과, 조건을 보지 않은 전체 곡선. 조건이 없으면 둘은 같은 배열이다.
   const front = useMemo(() => active?.front ?? result?.front ?? [], [result, active]);
-  const keys = useMemo(() => front.map((point) => candidateKey(point.cand)), [front]);
+  const free = useMemo(() => active?.free ?? result?.free ?? [], [result, active]);
+
+  // 보고 있는 보기의 값으로 잰다 — 전체 평균이면 평균으로, 서포터 하나면 그 서포터로.
+  const list = useMemo(() => scenarios(preset, supports), [preset, supports]);
+  const mix = useMemo(() => (active && list.find((item) => item.key === active.key)?.mix) ?? averageMix(list), [active, list]);
+
+  // 고른 기준을 지금 프리셋에서 다시 만든다. 못 만들면(칸 단계가 바뀌었거나 낀 각인이 제외됐다) 없는 것으로 친다.
+  const pinned = useMemo(() => (picked ? remake(preset, picked) : null), [picked, preset]);
+  const pinnedKey = pinned ? candidateKey(pinned) : null;
+
+  const rows = useMemo(() => {
+    // 고른 기준이 두 곡선 어디에도 없으면 따로 재서 목록에 끼운다.
+    let extra: FrontPoint | null = null;
+    if (pinned && pinnedKey && result && ![...free, ...front].some((point) => candidateKey(point.cand) === pinnedKey)) {
+      const m = evaluateMix(preset, pinned, mix);
+      const loss = result.supports.map((other) => {
+        const own = list.find((item) => item.key === other.key);
+        if (!own) return 0;
+        const at = evaluateMix(preset, pinned, own.mix);
+        return lossAgainst({ hit: other.front.map((point) => point.m.hit), dps: other.front.map((point) => point.m.dps) }, at.hit, at.dps);
+      });
+      extra = { cand: pinned, m, loss, ok: !failsCond(preset.cond, m.critRate, m.atk, m.move) };
+    }
+    return mergeRows(free, front, extra);
+  }, [free, front, pinned, pinnedKey, result, preset, mix, list]);
+
+  const keys = useMemo(() => rows.map((row) => row.key), [rows]);
   const selected = Math.max(selectedKey ? keys.indexOf(selectedKey) : -1, 0);
-  // 다시 계산해서 기준이 프론티어에서 사라지면 한 방 1등으로 돌아간다.
-  const baseIndex = Math.max(baseKey ? keys.indexOf(baseKey) : -1, 0);
+  // 고른 기준이 없으면 전체 곡선의 한 방 1등 — 조건을 걸어도 조건 없는 1등과 견주게 된다.
+  const topKey = free.length > 0 ? candidateKey(free[0].cand) : null;
+  const baseIndex = Math.max(keys.indexOf(pinnedKey ?? topKey ?? ''), 0);
 
   // ↑/↓로 줄을 옮긴다. 입력 칸에 포커스가 있을 때는 끼어들지 않는다.
   useEffect(() => {
@@ -173,7 +203,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
     </div>
   );
 
-  if (front.length === 0) {
+  if (rows.length === 0) {
     return (
       <section ref={fill} className={`results ${busy ? 'busy' : ''}`} aria-label="결과">
         {views}
@@ -182,15 +212,23 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
     );
   }
 
-  const base = front[baseIndex];
-  const shown = front[selected];
+  const base = rows[baseIndex].point;
+  const shownRow = rows[selected];
+  const shown = shownRow.point;
   const shownIsBase = selected === baseIndex;
+  const explicit = pinnedKey != null;
   const baseIds = new Set(base.cand.picks.map((pick) => pick.id));
   const rel = (m: { hit: number; dps: number }) => ({ x: relative(m.hit, base.m.hit), y: relative(m.dps, base.m.dps) });
 
-  // 꺾이는 점과 그 사이 구간의 쿨딜비. 기준과 무관하다 — 곡선의 생김새에서 나오고, 곡선에만 그린다.
-  const knees = kneePoints(front.map((item) => item.m));
-  const kneeLabels = knees.slice(1).map((index, k) => tradeText(tradeRatio(front[knees[k]].m, front[index].m)));
+  // 두 곡선이 갈릴 때만 따로 그리고 표시한다. 조건이 없거나 아무것도 걸러 내지 않으면 곡선은 하나다.
+  const differs = curvesDiffer(rows);
+  const curve = rows.flatMap((row, index) => (row.onCond ? [index] : []));
+  const outerAt = rows.flatMap((row, index) => (row.onFree ? [index] : []));
+
+  // 꺾이는 점과 그 사이 구간의 쿨딜비. 기준과 무관하다 — 전체 곡선의 생김새에서 나오고, 곡선에만 그린다.
+  const kneeAt = kneePoints(outerAt.map((index) => rows[index].point.m));
+  const knees = kneeAt.map((k) => outerAt[k]);
+  const kneeLabels = knees.slice(1).map((index, k) => tradeText(tradeRatio(rows[knees[k]].point.m, rows[index].point.m)));
 
   const basePlaced = placeSlots(base.cand, preset.slots, null);
   const placed = shownIsBase ? basePlaced : placeSlots(shown.cand, preset.slots, basePlaced);
@@ -202,9 +240,6 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
   const topLevel = Math.max(0, ...damageSlots(preset));
   const slotGain = new Map<string, number>();
   if (topLevel > 0) {
-    // 보고 있는 보기와 같은 값으로 잰다 — 전체 평균이면 평균으로, 서포터 하나면 그 서포터로.
-    const list = scenarios(preset, supports);
-    const mix = (active && list.find((item) => item.key === active.key)?.mix) ?? averageMix(list);
     const flat = shown.cand.picks.map((pick) => ({ ...pick, slotLevel: 0 }));
     const floor = evaluateMix(preset, { ...shown.cand, picks: flat }, mix).hit;
     for (const pick of shown.cand.picks) {
@@ -220,11 +255,17 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
         <div className="chart-box">
           <div className="bar">
             <h2>곡선</h2>
-            <span className="cap">{baseIndex === 0 ? '한 방 1등 대비' : '고른 기준 대비'}</span>
+            <span className="cap">{explicit ? '고른 기준 대비' : '한 방 1등 대비'}</span>
+            {/* 고른 기준은 조건을 바꿔도 남는다. 풀면 다시 한 방 1등을 따라간다. */}
+            {explicit && (
+              <button type="button" className="btn sm" onClick={() => setPicked(null)}>
+                기준 풀기
+              </button>
+            )}
             <button
               type="button"
               className="btn sm"
-              onClick={() => setGhost(ghost ? null : front.map((item) => ({ hit: item.m.hit, dps: item.m.dps })))}
+              onClick={() => setGhost(ghost ? null : curve.map((index) => ({ hit: rows[index].point.m.hit, dps: rows[index].point.m.dps })))}
             >
               {ghost ? '비교선 지우기' : '비교선'}
             </button>
@@ -234,7 +275,10 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
             </span>
           </div>
           <Chart
-            points={front.map((item) => rel(item.m))}
+            points={rows.map((row) => rel(row.point.m))}
+            curve={curve}
+            outer={differs ? outerAt : null}
+            faint={rows.map((row) => !row.point.ok)}
             selected={selected}
             base={baseIndex}
             ghost={ghost ? ghost.map(rel) : null}
@@ -249,8 +293,9 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
           <table className="list">
             <thead>
               <tr>
+                {differs && <th className="c">조건</th>}
                 <th className="l">치 · 특 · 신 · 기</th>
-                <th>펫</th>
+                <th className="c">펫</th>
                 <th>한 방</th>
                 <th>DPS</th>
                 <th>쿨딜비</th>
@@ -271,28 +316,31 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
               </tr>
             </thead>
             <tbody>
-              {front.map((item, index) => {
+              {rows.map((row, index) => {
+                const item = row.point;
                 const isBase = index === baseIndex;
                 const at = rel(item.m);
+                // 조건 밖의 줄은 흐리게. 기준은 견줄 상대라 흐리게 하지 않고 꼬리표를 단다.
+                const tag = isBase && !item.ok ? '조건 밖' : !row.onFree && !row.onCond ? '곡선 아래' : null;
                 return (
                   <tr
-                    key={keys[index]}
-                    className={`${index === selected ? 'on' : ''} ${isBase ? 'base' : ''}`}
+                    key={row.key}
+                    className={`${index === selected ? 'on' : ''} ${isBase ? 'base' : ''} ${!item.ok && !isBase ? 'out' : ''}`}
                     aria-selected={index === selected}
-                    onClick={() => setSelectedKey(keys[index])}
+                    onClick={() => setSelectedKey(row.key)}
                   >
-                    <td className="n l">{allocText(item.cand)}</td>
-                    <td>{petShort(item.cand.pet)}</td>
+                    {differs && <td className="c ok">{item.ok ? '✓' : ''}</td>}
+                    <td className="n l">
+                      {allocText(item.cand)}
+                      {tag && <span className="tag">{tag}</span>}
+                    </td>
+                    <td className="c">{petShort(item.cand.pet)}</td>
                     <Delta value={at.x} isBase={isBase} />
                     <Delta value={at.y} isBase={isBase} />
                     {/* 옆의 두 값(기준 대비 한 방 · DPS)을 나눈 것. 줄마다 암산하던 일을 대신한다. */}
                     <td className={`n ${isBase ? 'zero' : 'ratio'}`}>{isBase ? '기준' : tradeText(tradeFrom(base.m, item.m))}</td>
-                    {/* 이 세팅을 들고 다른 서포터와 갔을 때, 가장 손해가 큰 곳에서의 손해. 기준과는 무관하다. */}
-                    {multi && (
-                      <td>
-                        <Loss value={worstLoss(item)} />
-                      </td>
-                    )}
+                    {/* 이 세팅을 들고 다른 서포터와 갔을 때, 가장 손해가 큰 곳에서의 손해. 기준과는 무관하다. 조건 밖의 줄에는 적지 않는다. */}
+                    {multi && <td>{item.ok ? <Loss value={worstLoss(item)} /> : <span className="zero">—</span>}</td>}
                     <NumberCells m={item.m} />
                     <td className="l">
                       <Picks cand={item.cand} baseIds={isBase ? null : baseIds} />
@@ -308,7 +356,13 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
       <div className="detail">
         <h2>
           고른 점
-          <button type="button" className="btn sm end key" disabled={shownIsBase} onClick={() => setBaseKey(keys[selected])}>
+          {/* 지금 기준이 한 방 1등을 따라가는 중이면, 그 줄에서도 눌러서 붙잡아 둘 수 있다. */}
+          <button
+            type="button"
+            className={`btn sm end ${shownIsBase ? '' : 'key'}`}
+            disabled={explicit && shownIsBase}
+            onClick={() => setPicked(shown.cand)}
+          >
             기준으로
           </button>
         </h2>

@@ -309,8 +309,9 @@ describe('여러 서포터', () => {
         // 값만이 아니라 후보까지 같아야 한다 — 값이 같은 후보가 여럿이면 표에서 앞선 쪽이 선다.
         const keys = (front: FrontPoint[]) => front.map((point) => `${candidateKey(point.cand)} ${point.m.hit} ${point.m.dps} ${point.loss.join(',')}`);
         expect(keys(joined.front)).toEqual(keys(whole.front));
-        expect(joined.supports.map((view) => [view.key, view.passed, keys(view.front)])).toEqual(
-          whole.supports.map((view) => [view.key, view.passed, keys(view.front)]),
+        expect(keys(joined.free)).toEqual(keys(whole.free));
+        expect(joined.supports.map((view) => [view.key, view.passed, keys(view.front), keys(view.free)])).toEqual(
+          whole.supports.map((view) => [view.key, view.passed, keys(view.front), keys(view.free)]),
         );
       }
     };
@@ -321,5 +322,61 @@ describe('여러 서포터', () => {
     // 고정이 칸 수를 넘으면 몫이 몇이든 계산하지 않는다.
     const over = preset({ engravings: engr(S1_OWNED.slice(0, 6), 'locked') });
     expect(finish(over, {}, [scan(over, {}, { index: 0, of: 2 }), scan(over, {}, { index: 1, of: 2 })]).lockedOver).toBe(true);
+  });
+});
+
+describe('전체 곡선과 조건 곡선', () => {
+  const value = (point: FrontPoint) => `${point.m.hit.toFixed(9)}|${point.m.dps.toFixed(9)}`;
+
+  it('조건이 없으면 둘은 같은 것이고, 모든 점이 조건에 맞는다', () => {
+    const result = search(s1());
+    expect(result.free).toBe(result.front);
+    expect(result.front.every((point) => point.ok)).toBe(true);
+  });
+
+  it('조건이 걸리면 — 전체 곡선은 조건 없이 돌린 것, 조건 곡선은 조건에 맞는 것끼리', () => {
+    const open = search(s1());
+    // 프론티어의 가운데 치적을 조건으로 건다. 낮은 쪽 절반이 조건 밖이 된다.
+    const rates = open.front.map((point) => point.m.critRate).sort((a, b) => a - b);
+    const critMin = rates[Math.floor(rates.length / 2)] + 0.01;
+    const tight = search(s1({ cond: { critMin, atkMin: null, moveMin: null } }));
+
+    expect(valueSet(tight.free)).toEqual(valueSet(open.front));
+    for (const point of tight.front) {
+      expect(point.ok).toBe(true);
+      expect(point.m.critRate).toBeGreaterThanOrEqual(critMin);
+    }
+    for (const point of tight.free) expect(point.ok).toBe(point.m.critRate >= critMin);
+    expect(tight.free.some((point) => !point.ok)).toBe(true);
+    expect(tight.free.some((point) => point.ok)).toBe(true);
+
+    // 전체 곡선의 점 가운데 조건에 맞는 것은 조건 곡선에도 있다.
+    const within = new Set(tight.front.map(value));
+    for (const point of tight.free.filter((item) => item.ok)) expect(within.has(value(point))).toBe(true);
+    // 조건 곡선에만 있는 점 — 전체로 보면 지지만 조건에 맞는 것끼리는 안 지는 세팅 — 이 있다.
+    const free = new Set(tight.free.map(value));
+    expect(tight.front.some((point) => !free.has(value(point)))).toBe(true);
+    // 조건 곡선은 조건에 맞는 후보만 놓고 무식하게 견준 것과 같다 — 조건만 걸고 돌린 예전 결과가 곧 그것이다.
+    expect(tight.passed).toBeLessThan(open.passed);
+  });
+
+  it('서포터마다도 전체 곡선이 따로 선다', () => {
+    const weights = { ...noWeights(), eadalin: 1, azakiel: 1 };
+    const make = (critMin: number | null) =>
+      preset({
+        pet: 'auto', slots: [7, 0, 0, 0, 0],
+        engravings: engr(['grudge', 'adrenaline', 'keen-blunt-weapon', 'raid-captain', 'mass-increase', 'cursed-doll']),
+        buffs: { ...NO_BUFFS, feast: 5, weights },
+        cond: { critMin, atkMin: null, moveMin: null },
+      });
+    const open = search(make(null));
+    const tight = search(make(60));
+    expect(valueSet(tight.free)).toEqual(valueSet(open.front));
+    tight.supports.forEach((view, index) => {
+      expect(valueSet(view.free), view.key).toEqual(valueSet(open.supports[index].front));
+      for (const point of view.free) expect(point.ok).toBe(point.m.critRate >= 60);
+    });
+    // 조건이 없을 때는 서포터마다도 같은 배열이다.
+    for (const view of open.supports) expect(view.free).toBe(view.front);
   });
 });

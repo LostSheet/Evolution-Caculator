@@ -132,13 +132,18 @@ export interface FrontPoint {
   m: Metrics;
   /** 서포터마다의 손해(1 = 100%) — SearchResult.supports와 같은 순서. 서포터가 둘 이상일 때만 찬다. */
   loss: number[];
+  /** 조건(최소 치적 · 공속 · 이속)에 맞는가. 조건이 없으면 늘 참이다. */
+  ok: boolean;
 }
 
 /** 서포터 한 명과만 갈 때의 결과. */
 export interface SupportView {
   key: SupporterId;
   passed: number;
+  /** 조건에 맞는 것끼리의 프론티어. */
   front: FrontPoint[];
+  /** 조건을 보지 않은 프론티어. 조건이 없으면 front와 같은 배열이다. */
+  free: FrontPoint[];
 }
 
 export interface SearchResult {
@@ -151,8 +156,13 @@ export interface SearchResult {
   total: number;
   /** 조건을 통과한 후보 수 — 전체 평균에서. */
   passed: number;
-  /** 전체 평균의 프론티어. 서포터가 하나거나 없으면 그대로 그 결과다. */
+  /** 전체 평균의 프론티어 — **조건에 맞는 것끼리**. 서포터가 하나거나 없으면 그대로 그 결과다. */
   front: FrontPoint[];
+  /**
+   * 조건을 보지 않은 프론티어(전체 곡선). 조건이 얼마를 내주게 하는지 견줄 상대다.
+   * 조건이 없으면 front와 같은 배열이다. 조건에 맞는 점은 front에도 들어 있다.
+   */
+  free: FrontPoint[];
   /** 가중치가 0이 아닌 서포터가 둘 이상일 때만 — 서포터마다의 프론티어. */
   supports: SupportView[];
   /** 고정 각인이 5개를 넘으면 계산하지 않는다. */

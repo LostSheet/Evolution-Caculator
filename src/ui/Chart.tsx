@@ -9,7 +9,14 @@ export interface ChartPoint {
 }
 
 interface Props {
+  /** 목록의 줄 전부 — 두 곡선의 점과, 있으면 곡선 밖의 기준. */
   points: ChartPoint[];
+  /** 곡선 — points의 번호를 한 방 순서대로. 조건이 걸려 있으면 조건에 맞는 것끼리의 곡선이다. */
+  curve: number[];
+  /** 전체 곡선(조건을 보지 않은 것) — 곡선과 갈릴 때만. 흐리게 그린다. */
+  outer: number[] | null;
+  /** 조건 밖의 점 — 작고 흐리게 그린다. */
+  faint: boolean[];
   selected: number;
   /** 기준인 점. 고른 점과 다르면 테두리로 표시한다. */
   base: number;
@@ -44,7 +51,7 @@ const tickLabel = (value: number, step: number): string => (value === 0 ? '0' : 
  * 가로 1%와 세로 1%의 화면 길이가 같다 — 눈금 단위 하나(unit)로 두 축을 다 그린다.
  * 그림 칸의 크기는 늘 같다. 칸이 남는 쪽은 범위를 넓혀 채울 뿐 단위는 따로 늘이지 않는다.
  */
-export function Chart({ points, selected, base, ghost, knees, onSelect, plotHeight: tall = PLOT_HEIGHT }: Props) {
+export function Chart({ points, curve, outer, faint, selected, base, ghost, knees, onSelect, plotHeight: tall = PLOT_HEIGHT }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(560);
   const [hover, setHover] = useState<number | null>(null);
@@ -90,6 +97,8 @@ export function Chart({ points, selected, base, ghost, knees, onSelect, plotHeig
   const bottom = PAD.top + view.plotHeight;
   const right = PAD.left + view.plotWidth;
   const path = (list: ChartPoint[]) => list.map((p) => `${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ');
+  /** 바깥 곡선 — 조건을 보지 않은 전체 곡선. 두 곡선이 갈리지 않으면 곡선 그 자체다. */
+  const edge = (outer ?? curve).map((index) => points[index]);
 
   const nearest = (event: MouseEvent<SVGSVGElement>): number | null => {
     if (points.length === 0) return null;
@@ -153,20 +162,22 @@ export function Chart({ points, selected, base, ghost, knees, onSelect, plotHeig
 
         {ghost && ghost.length > 0 && <polyline className="ghost" points={path(ghost)} />}
 
-        {points.length > 1 && (
+        {/* 면은 바깥 곡선(전체 곡선) 아래에 칠한다 — 있을 수 있는 세팅이 전부 그 안에 있다. */}
+        {edge.length > 1 && (
           <polygon
             className="area"
-            points={`${path(points)} ${sx(points[points.length - 1].x).toFixed(1)},${bottom} ${sx(points[0].x).toFixed(1)},${bottom}`}
+            points={`${path(edge)} ${sx(edge[edge.length - 1].x).toFixed(1)},${bottom} ${sx(edge[0].x).toFixed(1)},${bottom}`}
           />
         )}
-        <polyline className="ln" points={path(points)} />
+        {outer && <polyline className="ln outer" points={path(edge)} />}
+        <polyline className="ln" points={path(curve.map((index) => points[index]))} />
         {points.map((p, index) => (
           <circle
             key={index}
-            className={`vx ${index === selected ? 'on' : ''} ${index === base ? 'base' : ''} ${index === hover ? 'hv' : ''}`}
+            className={`vx ${faint[index] ? 'faint' : ''} ${index === selected ? 'on' : ''} ${index === base ? 'base' : ''} ${index === hover ? 'hv' : ''}`}
             cx={sx(p.x)}
             cy={sy(p.y)}
-            r={index === selected ? 5 : 4}
+            r={index === selected ? 5 : faint[index] && index !== base ? 3 : 4}
           />
         ))}
 
