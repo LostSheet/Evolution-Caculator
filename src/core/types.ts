@@ -33,14 +33,37 @@ export interface EngravingSetting {
   share: number;
 }
 
-export type Supporter = 'none' | 'party' | 'eadalin' | 'azakiel';
+/** 같이 가는 서포터 — 파티의 서포터 직업 넷과 동료 둘. */
+export type SupporterId = 'bard' | 'holyknight' | 'valkyrie' | 'artist' | 'eadalin' | 'azakiel';
+
+/** 서포터가 거는 버프 하나. 한 버프에 든 효과들은 같이 켜지고 같이 꺼진다. */
+export interface SupportBuff {
+  id: string;
+  label: string;
+  /** 공격 속도 %. */
+  atk: number;
+  /** 이동 속도 %. */
+  move: number;
+  /** 공격력 %. */
+  attack: number;
+  /** 치명타 적중률 %. */
+  crit: number;
+  /** 유효율 % — 내 딜 가운데 이 버프가 걸린 채로 들어간 몫. */
+  rate: number;
+}
+
+/** 서포터마다의 버프 표. 프리셋이 아니라 저장소에 한 벌만 둔다 — 캐릭터가 바뀌어도 서포터는 같다. */
+export type SupportSpecs = Record<SupporterId, SupportBuff[]>;
 
 /** 레이드에서 받는 버프. */
 export interface Buffs {
   /** 만찬의 공격·이동 속도 %. */
   feast: 0 | 5 | 6;
-  /** 같이 가는 서포터 — 파티의 서포터 직업이거나 동료 모드의 동료. */
-  support: Supporter;
+  /**
+   * 서포터마다의 가중치. 0이면 같이 가지 않는 서포터다.
+   * 전체 평균은 이 값으로 가중해서 내고, 손해는 0이 아닌 서포터 전부에서 본다.
+   */
+  weights: Record<SupporterId, number>;
   /**
    * 파티에서 받는 치명타 관련 시너지를 **준 사람 수**로 든다. 특성·각인의 순위를 바꾸는 시너지는 이 둘이다.
    * 치적은 한 개에 9%, 치명타 시 피해는 한 개에 8%. 치명타 피해(치피) 시너지는 게임에 없다.
@@ -105,15 +128,28 @@ export interface Metrics {
 
 export interface FrontPoint {
   cand: Candidate;
+  /** 보고 있는 보기에서의 값. 버프가 켜지고 꺼진 경우들을 유효율로 섞은 평균이다. */
   m: Metrics;
+  /** 서포터마다의 손해(1 = 100%) — SearchResult.supports와 같은 순서. 서포터가 둘 이상일 때만 찬다. */
+  loss: number[];
+}
+
+/** 서포터 한 명과만 갈 때의 결과. */
+export interface SupportView {
+  key: SupporterId;
+  passed: number;
+  front: FrontPoint[];
 }
 
 export interface SearchResult {
   /** 만들어 본 후보 수. */
   count: number;
-  /** 조건을 통과한 후보 수. */
+  /** 조건을 통과한 후보 수 — 전체 평균에서. */
   passed: number;
+  /** 전체 평균의 프론티어. 서포터가 하나거나 없으면 그대로 그 결과다. */
   front: FrontPoint[];
+  /** 가중치가 0이 아닌 서포터가 둘 이상일 때만 — 서포터마다의 프론티어. */
+  supports: SupportView[];
   /** 고정 각인이 5개를 넘으면 계산하지 않는다. */
   lockedOver: boolean;
 }

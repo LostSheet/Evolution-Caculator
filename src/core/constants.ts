@@ -1,4 +1,4 @@
-import type { Stat, Supporter } from './types';
+import type { Stat, SupportBuff, SupportSpecs, SupporterId } from './types';
 
 /** 치명 1당 치명타 적중률 %. */
 export const CRIT_PER_STAT = 0.03579099;
@@ -23,20 +23,65 @@ export const CRIT_HIT_SYNERGY = 8;
 /** 시너지 한 종류를 줄 수 있는 사람 수 — 파티가 넷이다. */
 export const SYNERGY_MAX = 4;
 
+export const SUPPORTER_IDS: readonly SupporterId[] = ['bard', 'holyknight', 'valkyrie', 'artist', 'eadalin', 'azakiel'];
+
+export const SUPPORTER_LABEL: Record<SupporterId, string> = {
+  bard: '바드',
+  holyknight: '홀리나이트',
+  valkyrie: '발키리',
+  artist: '도화가',
+  eadalin: '에아달린',
+  azakiel: '아자키엘',
+};
+
+/** 사람이 하는 서포터 직업. 나머지 둘은 동료다. */
+export const HUMAN_SUPPORTERS: readonly SupporterId[] = ['bard', 'holyknight', 'valkyrie', 'artist'];
+
+/** 가중치의 위 끝. */
+export const WEIGHT_MAX = 9;
+
+const buff = (id: string, label: string, atk: number, move: number, attack: number, crit: number, rate: number): SupportBuff => ({
+  id,
+  label,
+  atk,
+  move,
+  attack,
+  crit,
+  rate,
+});
+
+/** 2부에서 서포터 직업 넷이 같이 받은 지원 효과 — 전투 중 3분간 공격 및 이동 속도 9%. 사실상 늘 걸려 있다. */
+const common = (): SupportBuff => buff('common', '지원 효과', 9, 9, 0, 0, 100);
+
 /**
- * 서포터가 주는 것 가운데 특성·각인의 순위를 바꾸는 것만.
+ * 서포터가 주는 것 가운데 특성·각인의 순위를 바꾸는 것만 — 공격 속도 · 이동 속도 · 공격력 · 치명타 적중률.
+ * 화면에서 고칠 수 있고, 여기 값은 처음 깔리는 값이다.
  *
- * - 파티 서포터(바드 · 도화가 · 홀리나이트 · 발키리): 2부에서 넷 다 같은 지원 효과를 받았다 —
- *   전투 중 3분간 공격 및 이동 속도 9%. 사실상 늘 걸려 있다.
+ * 유효율은 전투 분석기의 그 값이다. 잰 자료가 있는 것은 저무는 달뿐이고(약 90%), 나머지 짧은 버프는
+ * 서포터의 쿨감을 50%로 보고 지속 ÷ 재사용으로 채웠다 — 근거는 SPEC.md 5.1.
+ *
+ * - 바드 '천상의 연주': 8초간 공격 속도 8%(재사용 27초).
+ * - 홀리나이트 '천상의 축복': 8초간 공격 속도 8%(재사용 30초). '신성한 보호'의 가벼운 발걸음: 10초간 이동 속도 24.6%(재사용 30초).
+ * - 발키리 '숭고한 도약': 8초간 공격 속도 8%(재사용 36초). '빛의 해방': 60초간 이동 속도 8%.
+ * - 도화가 '난치기': 밟고 있는 동안 공격 속도 8%(길어야 6초, 재사용 24초). '저무는 달': 10초간 이동 속도 10%.
  * - 동료 에아달린 '찬란한 축복': 40초간 공격 속도 20% · 이동 속도 10%, 치명타 저항 9% 감소(재사용 17초).
  * - 동료 아자키엘 '천공의 율법': 36초간 공격·이동 속도 10%, 딜러의 공격력 7%(재사용 12초).
  */
-export const SUPPORTERS: Record<Supporter, { label: string; atk: number; move: number; attack: number; crit: boolean }> = {
-  none: { label: '없음', atk: 0, move: 0, attack: 0, crit: false },
-  party: { label: '파티 서포터', atk: 9, move: 9, attack: 0, crit: false },
-  eadalin: { label: '동료 에아달린', atk: 20, move: 10, attack: 0, crit: true },
-  azakiel: { label: '동료 아자키엘', atk: 10, move: 10, attack: 7, crit: false },
-};
+export function defaultSupports(): SupportSpecs {
+  return {
+    bard: [common(), buff('heavenly-tune', '천상의 연주', 8, 0, 0, 0, 59)],
+    holyknight: [common(), buff('heavenly-blessing', '천상의 축복', 8, 0, 0, 0, 53), buff('holy-protection', '신성한 보호', 0, 24.6, 0, 0, 67)],
+    valkyrie: [common(), buff('sublime-leap', '숭고한 도약', 8, 0, 0, 0, 44), buff('light-release', '빛의 해방', 0, 8, 0, 0, 100)],
+    artist: [common(), buff('orchid', '난치기', 8, 0, 0, 0, 50), buff('setting-moon', '저무는 달', 0, 10, 0, 0, 90)],
+    eadalin: [buff('radiant-blessing', '찬란한 축복', 20, 10, 0, 9, 100)],
+    azakiel: [buff('sky-law', '천공의 율법', 10, 10, 7, 0, 100)],
+  };
+}
+
+/** 가중치를 전부 0으로 — 서포터 없이. */
+export function noWeights(): Record<SupporterId, number> {
+  return { bard: 0, holyknight: 0, valkyrie: 0, artist: 0, eadalin: 0, azakiel: 0 };
+}
 
 export const SLOT_COUNT = 5;
 export const SLOT_MAX = 7;

@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Preset, SearchResult } from '../core/types';
+import { finish, type Scan } from '../core/search';
+import type { Preset, SearchResult, SupportSpecs } from '../core/types';
 import type { SearchRequest, SearchResponse } from '../worker/search.worker';
 
 /** 입력이 멎고 이만큼 지나야 다시 계산한다. */
 const DEBOUNCE_MS = 150;
+
+/** 나눠 돌릴 워커 수. 화면이 쓸 코어 하나는 남기고, 너무 잘게 나누지는 않는다. */
+const WORKERS = Math.min(8, Math.max(1, (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 4 : 4) - 1));
 
 /** 탐색에 실제로 쓰이는 것만 추린다. 이름과 라벨이 바뀌어도 다시 돌지 않게. */
 function searchInput(preset: Preset): Preset {
@@ -14,39 +18,65 @@ function searchInput(preset: Preset): Preset {
   };
 }
 
-export function useSearch(preset: Preset): { busy: boolean; result: SearchResult | null } {
+interface Slot {
+  worker: Worker;
+  busy: boolean;
+}
+
+const spawn = (): Slot => ({
+  worker: new Worker(new URL('../worker/search.worker.ts', import.meta.url), { type: 'module' }),
+  busy: false,
+});
+
+export function useSearch(preset: Preset, supports: SupportSpecs): { busy: boolean; result: SearchResult | null } {
   const input = useMemo(() => searchInput(preset), [preset]);
-  const key = useMemo(() => JSON.stringify({ ...input, id: '' }), [input]);
+  // 서포터의 버프 표가 바뀌어도 다시 돈다.
+  const key = useMemo(() => JSON.stringify([{ ...input, id: '' }, supports]), [input, supports]);
 
   const [result, setResult] = useState<SearchResult | null>(null);
   const [doneKey, setDoneKey] = useState<string | null>(null);
-  const worker = useRef<Worker | null>(null);
+  const pool = useRef<Slot[]>([]);
   const generation = useRef(0);
-  const latest = useRef(input);
-  latest.current = input;
+  const latest = useRef({ preset: input, supports });
+  latest.current = { preset: input, supports };
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      // 돌고 있던 계산은 버린다. 결과가 와도 쓸 데가 없다.
-      worker.current?.terminate();
-      const next = new Worker(new URL('../worker/search.worker.ts', import.meta.url), { type: 'module' });
-      worker.current = next;
       generation.current += 1;
       const gen = generation.current;
-      next.onmessage = (event: MessageEvent<SearchResponse>) => {
-        if (event.data.gen !== gen) return;
-        setResult(event.data.result);
-        setDoneKey(key);
-      };
-      const request: SearchRequest = { gen, preset: latest.current };
-      next.postMessage(request);
+      const job = latest.current;
+      // 돌고 있던 계산은 버린다 — 결과가 와도 쓸 데가 없다. 쉬고 있는 워커는 그대로 다시 쓴다.
+      const slots = Array.from({ length: WORKERS }, (_, index) => {
+        const old = pool.current[index];
+        if (old && !old.busy) return old;
+        old?.worker.terminate();
+        return spawn();
+      });
+      pool.current = slots;
+
+      const scans: Scan[] = [];
+      slots.forEach((slot, index) => {
+        slot.busy = true;
+        slot.worker.onmessage = (event: MessageEvent<SearchResponse>) => {
+          slot.busy = false;
+          if (event.data.gen !== gen) return;
+          scans.push(event.data.scan);
+          if (scans.length < slots.length) return;
+          // 몫들이 다 왔다. 합치는 일은 프론티어의 점 몇백 개만 다루니 여기서 해도 가볍다.
+          setResult(finish(job.preset, { supports: job.supports }, scans));
+          setDoneKey(key);
+        };
+        const request: SearchRequest = { gen, ...job, part: { index, of: slots.length } };
+        slot.worker.postMessage(request);
+      });
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [key]);
 
   useEffect(
     () => () => {
-      worker.current?.terminate();
+      for (const slot of pool.current) slot.worker.terminate();
+      pool.current = [];
     },
     [],
   );

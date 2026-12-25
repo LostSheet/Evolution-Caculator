@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { clonePreset, defaultPreset, loadStore, saveStore, uniqueName, withBooks, type Store, type Theme } from '../core/storage';
-import type { Preset } from '../core/types';
+import type { Preset, SupportBuff, SupporterId } from '../core/types';
 import { Seg } from './controls';
 import { Results } from './Results';
 import { Setup } from './Setup';
@@ -43,6 +43,11 @@ export function App() {
       const books = { ...prev.books, [id]: book };
       return { ...prev, books, presets: prev.presets.map((item) => withBooks(item, books)) };
     });
+  }, []);
+
+  // 서포터의 버프 표도 프리셋이 아니라 전체의 것이다 — 캐릭터가 바뀌어도 서포터는 같다.
+  const setSupport = useCallback((id: SupporterId, buffs: SupportBuff[]) => {
+    setStore((prev) => ({ ...prev, supports: { ...prev.supports, [id]: buffs } }));
   }, []);
 
   const select = (id: string) => {
@@ -159,8 +164,8 @@ export function App() {
         </header>
 
         <div className="cols">
-          <Setup preset={preset} update={update} setBook={setBook} />
-          <Results key={preset.id} preset={preset} />
+          <Setup preset={preset} update={update} setBook={setBook} supports={store.supports} setSupport={setSupport} />
+          <Results key={preset.id} preset={preset} supports={store.supports} />
         </div>
       </div>
     </div>

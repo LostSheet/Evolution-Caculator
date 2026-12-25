@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate } from './calc';
+import { defaultSupports, noWeights } from './constants';
 import { ENGRAVING_BY_ID, engravingValue } from './engravings';
-import { FIVE, NO_BUFFS, critLink, fixed, pick, preset, specLink, speedRows, still } from './fixtures';
-import type { Metrics } from './types';
+import { FIVE, NO_BUFFS, critLink, fixed, pick, preset, specLink, speedLink, speedRows, still } from './fixtures';
+import type { Metrics, SupporterId } from './types';
+
+/** 그 서포터 하나와만 간다. */
+const only = (id: SupporterId) => ({ ...noWeights(), [id]: 1 });
 
 function close(actual: Metrics, expected: Partial<Metrics>) {
   for (const [key, value] of Object.entries(expected)) {
@@ -176,15 +180,15 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     const plain = evaluate(preset({}), cand);
     const withBuffs = (buffs: Partial<typeof NO_BUFFS>) => evaluate(preset({ buffs: { ...NO_BUFFS, ...buffs } }), cand);
 
-    // 만찬과 파티 서포터: 공격·이동 속도만.
-    const party = withBuffs({ feast: 5, support: 'party' });
-    expect(party.atk - plain.atk).toBeCloseTo(14, 9);
-    expect(party.move - plain.move).toBeCloseTo(14, 9);
-    expect(party.critRate).toBeCloseTo(plain.critRate, 9);
+    // 만찬과 바드: 지원 효과가 공격·이동 속도 9, 천상의 연주가 공격 속도 8 × 유효율 59%.
+    const bard = withBuffs({ feast: 5, weights: only('bard') });
+    expect(bard.atk - plain.atk).toBeCloseTo(14 + 8 * 0.59, 9);
+    expect(bard.move - plain.move).toBeCloseTo(14, 9);
+    expect(bard.critRate).toBeCloseTo(plain.critRate, 9);
     expect(withBuffs({ feast: 6 }).move - plain.move).toBeCloseTo(6, 9);
 
     // 에아달린: 공속 20 · 이속 10 · 치명타 저항 −9.
-    const eadalin = withBuffs({ support: 'eadalin' });
+    const eadalin = withBuffs({ weights: only('eadalin') });
     expect(eadalin.atk - plain.atk).toBeCloseTo(20, 9);
     expect(eadalin.move - plain.move).toBeCloseTo(10, 9);
     expect(eadalin.critRate - plain.critRate).toBeCloseTo(9, 9);
@@ -192,7 +196,7 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     const syn = (critRate: number, critHit = 0) => ({ critRate, critHit });
     expect(withBuffs({ synergyCount: syn(1) }).critRate - plain.critRate).toBeCloseTo(9, 9);
     expect(withBuffs({ synergyCount: syn(2) }).critRate - plain.critRate).toBeCloseTo(18, 9);
-    expect(withBuffs({ support: 'eadalin', synergyCount: syn(1) }).critRate - plain.critRate).toBeCloseTo(18, 9);
+    expect(withBuffs({ weights: only('eadalin'), synergyCount: syn(1) }).critRate - plain.critRate).toBeCloseTo(18, 9);
 
     // 치명타 시 피해 시너지는 8%씩 더해, 치적 100%까지만 붙는 k에 들어간다. 치명타 피해는 안 건드린다.
     const expected = (m: Metrics, k: number) => {
@@ -209,9 +213,76 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     expect(own.critFactor).toBeCloseTo(expected(plain, 1.1 * 1.08), 9);
 
     // 아자키엘: 공이속 10 · 공격력 7(아드레날린의 5.4와 같은 묶음이라 더해진다).
-    const azakiel = withBuffs({ support: 'azakiel' });
+    const azakiel = withBuffs({ weights: only('azakiel') });
     expect(azakiel.atk - plain.atk).toBeCloseTo(10, 9);
     expect(azakiel.attack).toBeCloseTo(1 + (5.4 + 7) / 100, 9);
+  });
+
+  it('서포터 — 유효율이 100% 아래인 버프는 켜진 경우와 꺼진 경우를 따로 계산해 섞는다', () => {
+    // 돌격대장은 이동 속도를 주는 피해로 바꾼다. 신속 8이면 이속이 15%쯤이라, 홀리나이트의 신성한 보호(이속 24.6%)가
+    // 꺼져 있으면 24%, 켜지면 상한 40%를 넘는다.
+    const cand = { points: { crit: 16, spec: 0, swift: 8, prow: 8 }, pet: 'none' as const, picks: [pick('raid-captain')] };
+    const withMove = (move: number) => evaluate(preset({ rows: [fixed('moveSpeed', move)] }), cand);
+    const holy = evaluate(preset({ buffs: { ...NO_BUFFS, weights: only('holyknight') } }), cand);
+    const on = withMove(9 + 24.6);
+    const off = withMove(9);
+    expect(on.move).toBeGreaterThan(40);
+    expect(holy.hit).toBeCloseTo(0.67 * on.hit + 0.33 * off.hit, 9);
+    expect(holy.dps).toBeCloseTo(0.67 * on.dps + 0.33 * off.dps, 9);
+    expect(holy.move).toBeCloseTo(0.67 * on.move + 0.33 * off.move, 9);
+    // 속도를 평균 내서 한 번에 계산하면 더 좋게 나온다 — 켜졌을 때 상한을 넘겨 버려진 몫까지 셈에 들어가서다.
+    expect(withMove(9 + 24.6 * 0.67).hit).toBeGreaterThan(holy.hit * 1.01);
+    // 공격 속도만 주는 천상의 축복(8% · 유효율 53%)은 딜을 못 바꾸니 평균만 얹는다.
+    expect(holy.atk - evaluate(preset({}), cand).atk).toBeCloseTo(9 + 8 * 0.53, 9);
+  });
+
+  it('서포터 — 공격 속도를 따라가는 줄이 있으면 공속 버프도 경우를 가른다', () => {
+    const cand = { points: { crit: 8, spec: 0, swift: 16, prow: 8 }, pet: 'swift' as const, picks: [] };
+    const link = () => speedLink('atkSpeed', 150, 'critRate');
+    // 신속 16 + 펫이면 공속이 31.5%다. 지원 효과 9%로 이미 상한이고, 천상의 연주는 넘치는 몫이라 치적을 못 올린다.
+    const withAtk = (atk: number) => evaluate(preset({ rows: [link(), fixed('atkSpeed', atk), fixed('moveSpeed', 9)] }), cand);
+    const bard = evaluate(preset({ rows: [link()], buffs: { ...NO_BUFFS, weights: only('bard') } }), cand);
+    expect(bard.hit).toBeCloseTo(0.59 * withAtk(17).hit + 0.41 * withAtk(9).hit, 9);
+    expect(bard.critRate).toBeCloseTo(withAtk(9).critRate, 9);
+    // 신속 0이면 상한까지 멀어, 켜진 동안은 치적이 8 × 1.5 = 12 더 높다.
+    const slow = { ...cand, points: { crit: 16, spec: 0, swift: 0, prow: 16 }, pet: 'none' as const };
+    const at = (rows: ReturnType<typeof fixed>[], buffs = NO_BUFFS) => evaluate(preset({ rows: [link(), ...rows], buffs }), slow);
+    const mixed = at([], { ...NO_BUFFS, weights: only('bard') });
+    const up = at([fixed('atkSpeed', 17), fixed('moveSpeed', 9)]);
+    const down = at([fixed('atkSpeed', 9), fixed('moveSpeed', 9)]);
+    expect(up.critRate - down.critRate).toBeCloseTo(12, 9);
+    expect(mixed.critRate).toBeCloseTo(0.59 * up.critRate + 0.41 * down.critRate, 9);
+    expect(mixed.hit).toBeCloseTo(0.59 * up.hit + 0.41 * down.hit, 9);
+  });
+
+  it('서포터 — 전체 평균은 서포터마다의 값을 가중치로 평균 낸다. 버프 표를 고치면 그 값으로 계산한다', () => {
+    const cand = { points: { crit: 12, spec: 0, swift: 8, prow: 12 }, pet: 'crit' as const, picks: [pick('raid-captain'), pick('adrenaline')] };
+    const at = (weights: Record<SupporterId, number>, specs = defaultSupports()) =>
+      evaluate(preset({ buffs: { ...NO_BUFFS, weights } }), cand, specs);
+    const e = at(only('eadalin'));
+    const a = at(only('azakiel'));
+    const h = at(only('holyknight'));
+    const mix = at({ ...noWeights(), eadalin: 3, azakiel: 1, holyknight: 4 });
+    for (const key of ['hit', 'dps', 'critRate', 'atk', 'move', 'attack'] as const) {
+      expect(mix[key], key).toBeCloseTo((3 * e[key] + 1 * a[key] + 4 * h[key]) / 8, 9);
+    }
+    // 가중치가 전부 0이면 서포터 없이 간다.
+    expect(at(noWeights()).atk).toBeCloseTo(e.atk - 20, 9);
+
+    // 저무는 달의 유효율을 90 → 40으로 낮추면 도화가와 갈 때의 이속이 그만큼 내려간다.
+    const specs = defaultSupports();
+    const moon = specs.artist.find((buff) => buff.id === 'setting-moon');
+    if (!moon) throw new Error('저무는 달이 없다');
+    const before = at(only('artist'));
+    moon.rate = 40;
+    const after = at(only('artist'), specs);
+    expect(before.move - after.move).toBeCloseTo(10 * 0.5, 9);
+    expect(after.hit).toBeLessThan(before.hit);
+    // 유효율 0은 없는 버프, 100은 늘 켜진 버프다.
+    moon.rate = 0;
+    expect(at(only('artist'), specs).move).toBeCloseTo(before.move - 9, 9);
+    moon.rate = 100;
+    expect(at(only('artist'), specs).move).toBeCloseTo(before.move + 1, 9);
   });
 
   it('각인 수치 — 유물 단계는 4등분, 칸 단계는 게임 툴팁의 표', () => {

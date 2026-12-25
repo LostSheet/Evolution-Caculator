@@ -1,8 +1,39 @@
-import { BOOK_MAX, CRIT_HIT_SYNERGY, CRIT_SYNERGY, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, STAT_LABEL, SUPPORTERS, SYNERGY_MAX } from '../core/constants';
+import { Fragment, useState } from 'react';
+import {
+  BOOK_MAX,
+  CRIT_HIT_SYNERGY,
+  CRIT_SYNERGY,
+  HUMAN_SUPPORTERS,
+  POINT_MAX,
+  SLOT_COUNT,
+  SLOT_MAX,
+  STATS,
+  STAT_LABEL,
+  SUPPORTER_IDS,
+  SUPPORTER_LABEL,
+  SYNERGY_MAX,
+  WEIGHT_MAX,
+  defaultSupports,
+} from '../core/constants';
 import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, canBeCandidate, hasShare, isUsable, settingOf } from '../core/engravings';
 import { damageSlots } from '../core/search';
-import { newId } from '../core/storage';
-import type { Buffs, EngravingSetting, FixedTarget, Pet, Preset, Role, Row, Slots, SpeedSource, SpeedTarget, Stat, Supporter } from '../core/types';
+import { newId, weightsOf } from '../core/storage';
+import type {
+  Buffs,
+  EngravingSetting,
+  FixedTarget,
+  Pet,
+  Preset,
+  Role,
+  Row,
+  Slots,
+  SpeedSource,
+  SpeedTarget,
+  Stat,
+  SupportBuff,
+  SupportSpecs,
+  SupporterId,
+} from '../core/types';
 import type { UpdatePreset } from './App';
 import { Check, LevelSelect, NumInput, Seg, Select, Switch } from './controls';
 
@@ -17,23 +48,25 @@ const PETS: readonly { value: Pet; label: string }[] = [
   { value: 'none', label: '없음' },
 ];
 
-const SUPPORTER_OPTIONS: readonly { value: Supporter; label: string }[] = (
-  ['none', 'party', 'eadalin', 'azakiel'] as const
-).map((value) => ({ value, label: SUPPORTERS[value].label }));
+/**
+ * 가중치를 한 번에 채우는 단추. 아자키엘은 어느 단추도 켜지 않는다 — 쓰는 사람만 직접 적는다.
+ */
+const WEIGHT_FILLS: readonly { label: string; ids: readonly SupporterId[] }[] = [
+  { label: '에아달린 + 사람', ids: [...HUMAN_SUPPORTERS, 'eadalin'] },
+  { label: '사람만', ids: HUMAN_SUPPORTERS },
+  { label: '에아달린만', ids: ['eadalin'] },
+];
 
-/** 고른 서포터가 주는 것을 값으로만 적는다. */
-function supporterText(key: Supporter): string {
-  const s = SUPPORTERS[key];
-  const parts: string[] = [];
-  if (s.atk === s.move && s.atk > 0) parts.push(`공이속 +${s.atk}%`);
-  else {
-    if (s.atk > 0) parts.push(`공속 +${s.atk}%`);
-    if (s.move > 0) parts.push(`이속 +${s.move}%`);
-  }
-  if (s.attack > 0) parts.push(`공격력 +${s.attack}%`);
-  if (s.crit) parts.push('치적 시너지 9%');
-  return parts.join(' · ');
-}
+/** 버프 표의 숫자 열. 유효율은 따로 맨 끝에 둔다. */
+const BUFF_FIELDS: readonly { key: 'atk' | 'move' | 'attack' | 'crit'; label: string }[] = [
+  { key: 'atk', label: '공속' },
+  { key: 'move', label: '이속' },
+  { key: 'attack', label: '공격력' },
+  { key: 'crit', label: '치적' },
+];
+
+/** 소수 첫째 자리까지. 0은 줄표. */
+const tidy = (value: number): string => (Math.abs(value) < 0.05 ? '—' : String(Number(value.toFixed(1))));
 
 const FEASTS: readonly { value: '0' | '5' | '6'; label: string }[] = [
   { value: '0', label: '없음' },
@@ -182,6 +215,129 @@ function RowFields({ row, change }: { row: Row; change: (next: Row) => void }) {
   );
 }
 
+/**
+ * 서포터 표. 서포터마다 가중치를 적고, 이름을 누르면 그 서포터의 버프가 아래에 펴진다.
+ * 서포터 줄의 숫자는 버프들을 유효율로 평균 낸 값이다 — 무엇을 얼마나 받는지 한눈에 보라고 둔 것이고,
+ * 계산은 평균이 아니라 버프가 켜지고 꺼진 경우를 따로 한다.
+ */
+function Supporters({
+  weights,
+  specs,
+  setWeights,
+  setSupport,
+}: {
+  weights: Buffs['weights'];
+  specs: SupportSpecs;
+  setWeights: (weights: Buffs['weights']) => void;
+  setSupport: (id: SupporterId, buffs: SupportBuff[]) => void;
+}) {
+  const [open, setOpen] = useState<SupporterId | null>(null);
+  const defaults = defaultSupports();
+  return (
+    <div className="sec">
+      <h2>
+        서포터
+        <span className="seg end" role="group" aria-label="가중치 채우기">
+          {WEIGHT_FILLS.map((fill) => {
+            const target = weightsOf(fill.ids);
+            const on = SUPPORTER_IDS.every((id) => weights[id] === target[id]);
+            return (
+              <button key={fill.label} type="button" className={on ? 'on' : ''} aria-pressed={on} onClick={() => setWeights(target)}>
+                {fill.label}
+              </button>
+            );
+          })}
+        </span>
+      </h2>
+      <table className="sup-t">
+        <thead>
+          <tr>
+            <th />
+            <th>가중치</th>
+            {BUFF_FIELDS.map((field) => (
+              <th key={field.key}>{field.label}</th>
+            ))}
+            <th>유효율</th>
+          </tr>
+        </thead>
+        <tbody>
+          {SUPPORTER_IDS.map((id) => {
+            const buffs = specs[id];
+            const label = SUPPORTER_LABEL[id];
+            const changed = JSON.stringify(buffs) !== JSON.stringify(defaults[id]);
+            const patch = (buffId: string, change: Partial<SupportBuff>) =>
+              setSupport(id, buffs.map((buff) => (buff.id === buffId ? { ...buff, ...change } : buff)));
+            return (
+              <Fragment key={id}>
+                <tr className={`who ${weights[id] > 0 ? '' : 'out'}`}>
+                  <td>
+                    <button type="button" className="fold" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
+                      {label}
+                    </button>
+                  </td>
+                  <td>
+                    <NumInput
+                      label={`${label} 가중치`}
+                      integer
+                      min={0}
+                      max={WEIGHT_MAX}
+                      value={weights[id]}
+                      onChange={(value) => setWeights({ ...weights, [id]: num(value) })}
+                    />
+                  </td>
+                  {BUFF_FIELDS.map((field) => (
+                    <td key={field.key} className="n sum">
+                      {tidy(buffs.reduce((acc, buff) => acc + (buff[field.key] * buff.rate) / 100, 0))}
+                    </td>
+                  ))}
+                  <td />
+                </tr>
+                {open === id &&
+                  buffs.map((buff) => (
+                    <tr key={buff.id} className="buff">
+                      <td colSpan={2} className="name">
+                        {buff.label}
+                      </td>
+                      {BUFF_FIELDS.map((field) => (
+                        <td key={field.key}>
+                          <NumInput
+                            label={`${label} ${buff.label} ${field.label}`}
+                            className={buff[field.key] === 0 ? 'nil' : ''}
+                            min={0}
+                            value={buff[field.key]}
+                            onChange={(value) => patch(buff.id, { [field.key]: num(value) })}
+                          />
+                        </td>
+                      ))}
+                      <td>
+                        <NumInput
+                          label={`${label} ${buff.label} 유효율`}
+                          min={0}
+                          max={100}
+                          value={buff.rate}
+                          onChange={(value) => patch(buff.id, { rate: num(value) })}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                {open === id && changed && (
+                  <tr className="buff">
+                    <td colSpan={7} className="name">
+                      <button type="button" className="btn sm" onClick={() => setSupport(id, defaults[id])}>
+                        처음 값으로
+                      </button>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 const ROW_KIND_LABEL: Record<Row['kind'], string> = {
   fixed: '고정 수치',
   crit: '치적 연동',
@@ -193,11 +349,16 @@ export function Setup({
   preset,
   update,
   setBook,
+  supports,
+  setSupport,
 }: {
   preset: Preset;
   update: UpdatePreset;
   /** 유물 단계는 프리셋이 아니라 전체의 것이라 따로 받는다. */
   setBook: (id: string, book: number) => void;
+  /** 서포터의 버프 표도 전체의 것이다. */
+  supports: SupportSpecs;
+  setSupport: (id: SupporterId, buffs: SupportBuff[]) => void;
 }) {
   const setRows = (change: (rows: Row[]) => Row[]) => update((p) => ({ ...p, rows: change(p.rows) }));
   const setBuffs = (patch: Partial<Buffs>) => update((p) => ({ ...p, buffs: { ...p.buffs, ...patch } }));
@@ -264,11 +425,6 @@ export function Setup({
           <Select label="펫" value={preset.pet} options={PETS} onChange={(pet) => update((p) => ({ ...p, pet }))} />
         </div>
         <div className="line">
-          <span className="lbl">서포터</span>
-          <Select label="서포터" value={preset.buffs.support} options={SUPPORTER_OPTIONS} onChange={(support) => setBuffs({ support })} />
-          <span className="lbl n">{supporterText(preset.buffs.support)}</span>
-        </div>
-        <div className="line">
           <span className="lbl">만찬 공이속</span>
           <Seg
             label="만찬 공이속"
@@ -297,6 +453,8 @@ export function Setup({
           <span className="lbl n">개 +{preset.buffs.synergyCount.critHit * CRIT_HIT_SYNERGY}%</span>
         </div>
       </div>
+
+      <Supporters weights={preset.buffs.weights} specs={supports} setWeights={(weights) => setBuffs({ weights })} setSupport={setSupport} />
 
       <div className="sec">
         <h2>효과</h2>

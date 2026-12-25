@@ -1,8 +1,8 @@
 // 탐색과 프론티어 — SPEC.md 6장.
-import { BOOK_MAX, POINT_MAX, POINT_TOTAL, SLOT_COUNT, SPEED_CAP } from './constants';
-import { bundle, compile, core, emptyMetrics, statValue, type Sums } from './calc';
+import { BOOK_MAX, POINT_MAX, POINT_TOTAL, SLOT_COUNT, SPEED_CAP, defaultSupports } from './constants';
+import { averageMix, bundle, core, emptyMetrics, mixCore, scenarios, statValue, type Mix, type Sums } from './calc';
 import { ENGRAVINGS, engravingValue, isUsable, settingOf } from './engravings';
-import type { Candidate, FrontPoint, Pick, Points, Preset, SearchResult, Stat } from './types';
+import type { Candidate, FrontPoint, Pick, Points, Preset, SearchResult, Stat, SupportSpecs, SupporterId } from './types';
 
 /** 프론티어에 담을 때의 여유. DPS가 이만큼도 안 크면 같은 것으로 친다. */
 const EPSILON = 1e-12;
@@ -148,14 +148,109 @@ function dominators(pool: readonly PoolItem[], levels: readonly number[]): numbe
   });
 }
 
-export function search(preset: Preset, options: { prune?: boolean } = {}): SearchResult {
+/** 프론티어 하나. 한 방 내림차순으로 세워 두며, 그 순서로 DPS는 오름차순이다. */
+interface Front {
+  hit: number[];
+  dps: number[];
+  bundle: number[];
+  stats: number[];
+}
+
+const newFront = (): Front => ({ hit: [], dps: [], bundle: [], stats: [] });
+
+/** 후보 하나를 프론티어에 내민다. 진 후보는 버리고, 이긴 후보는 자기가 이긴 점들을 밀어낸다. */
+function offer(front: Front, hit: number, dps: number, b: number, s: number): void {
+  const frontHit = front.hit;
+  const frontDps = front.dps;
+  // 한 방이 나보다 작은 첫 자리. 그 앞은 전부 한 방이 같거나 크다.
+  let low = 0;
+  let high = frontHit.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (frontHit[mid] >= hit) low = mid + 1;
+    else high = mid;
+  }
+  const at = low;
+  // 앞 구간의 DPS 최대는 바로 앞 점이 든다. 그걸 못 넘으면 진 것이다.
+  if (at > 0 && dps <= frontDps[at - 1] * (1 + EPSILON)) return;
+
+  // 한 방이 같고 DPS가 낮은 점은 내가 이긴다.
+  let from = at;
+  while (from > 0 && frontHit[from - 1] === hit) from -= 1;
+  // 한 방이 낮은 점 가운데 DPS도 나를 못 넘는 것들.
+  let to = at;
+  while (to < frontHit.length && frontDps[to] <= dps * (1 + EPSILON)) to += 1;
+
+  frontHit.splice(from, to - from, hit);
+  frontDps.splice(from, to - from, dps);
+  front.bundle.splice(from, to - from, b);
+  front.stats.splice(from, to - from, s);
+}
+
+/**
+ * 손해 — 이 세팅(한 방 hit · DPS dps)을 들고 갔을 때, 그 프론티어에는 한 방과 DPS를 둘 다 이만큼 더 올려 주는
+ * 세팅이 있다. 프론티어 위의 점이면 0이다. 돌려주는 값은 1 = 100%.
+ */
+export function lossAgainst(front: { hit: readonly number[]; dps: readonly number[] }, hit: number, dps: number): number {
+  if (!(hit > 0) || !(dps > 0)) return 0;
+  let best = 1;
+  for (let i = 0; i < front.hit.length; i += 1) {
+    const both = Math.min(front.hit[i] / hit, front.dps[i] / dps);
+    if (both > best) best = both;
+  }
+  return best - 1;
+}
+
+export interface SearchOptions {
+  /** 볼 필요가 없는 각인 조합을 걸러 낼지. 기본은 거른다. */
+  prune?: boolean;
+  /** 서포터의 버프 표. 안 주면 기본값. */
+  supports?: SupportSpecs;
+}
+
+/** 탐색을 나눠 돌릴 때의 한 몫 — 각인 조합을 of로 나눈 나머지가 index인 것만 본다. */
+export interface Part {
+  index: number;
+  of: number;
+}
+
+/** 프론티어 하나를 후보째로 든 것. bundle · stats는 전체 탐색에서의 순번이다 — 몫들을 합칠 때 순서를 되살린다. */
+export interface RawFront {
+  hit: number[];
+  dps: number[];
+  bundle: number[];
+  stats: number[];
+  cands: Candidate[];
+}
+
+/** 탐색 한 몫의 결과. finish가 몫들을 합쳐 SearchResult로 만든다. */
+export interface Scan {
+  /** 만들어 본 후보 수 — 몫이 아니라 전체. */
+  count: number;
+  lockedOver: boolean;
+  /** 조건을 통과한 후보 수 — 이 몫에서. */
+  passed: number;
+  main: RawFront;
+  /** 서포터마다 — scenarios와 같은 순서. */
+  each: { passed: number; front: RawFront }[];
+}
+
+/**
+ * 후보를 훑어 프론티어를 세운다. part를 주면 그 몫만 훑는다 — 여러 워커가 나눠 돌리고 finish가 합친다.
+ */
+export function scan(preset: Preset, options: SearchOptions = {}, part: Part = { index: 0, of: 1 }): Scan {
+  const empty = (): RawFront => ({ hit: [], dps: [], bundle: [], stats: [], cands: [] });
   const pool = engravingPool(preset);
   const slots = damageSlots(preset);
   const lockedIndex = pool.flatMap((entry, index) => (entry.locked ? [index] : []));
   const freeIndex = pool.flatMap((entry, index) => (entry.locked ? [] : [index]));
-  if (lockedIndex.length > slots.length) return { count: 0, passed: 0, front: [], lockedOver: true };
+  if (lockedIndex.length > slots.length) return { count: 0, lockedOver: true, passed: 0, main: empty(), each: [] };
 
-  const compiled = compile(preset);
+  // 같이 가는 서포터마다 한 벌. 둘 이상이면 서포터마다의 프론티어와 전체 평균의 프론티어를 같이 세운다.
+  const list = scenarios(preset, options.supports ?? defaultSupports());
+  const multi = list.length > 1;
+  const mixes = list.map((item) => item.mix);
+  const weights = list.map((item) => item.weight);
   const allocs = enumerateAllocs(preset.range);
   const pets = petOptions(preset.pet);
 
@@ -193,61 +288,176 @@ export function search(preset: Preset, options: { prune?: boolean } = {}): Searc
   }
 
   const { critMin, atkMin, moveMin } = preset.cond;
+  // 조건은 섞은 평균으로 본다 — 화면에 보이는 값과 같은 값이다.
+  const fails = (critRate: number, atk: number, move: number): boolean =>
+    (critMin != null && critRate < critMin) ||
+    (atkMin != null && Math.min(atk, SPEED_CAP) < atkMin) ||
+    (moveMin != null && Math.min(move, SPEED_CAP) < moveMin);
 
-  // 프론티어. 한 방 내림차순으로 세워 두며, 그 순서로 DPS는 오름차순이다.
-  const frontHit: number[] = [];
-  const frontDps: number[] = [];
-  const frontBundle: number[] = [];
-  const frontStats: number[] = [];
+  const main = newFront();
+  const fronts = list.map(() => newFront());
+  const passedOf = list.map(() => 0);
+
+  // 서로 다른 경우만 계산한다. 받는 것이 같은 경우는 서포터가 달라도 한 번이면 된다.
+  const unique = [...new Set(mixes.flatMap((mix) => mix.states))];
+  const ids = mixes.map((mix) => mix.states.map((state) => unique.indexOf(state)));
+  const uHit = new Float64Array(unique.length);
+  const uDps = new Float64Array(unique.length);
+  const uCrit = new Float64Array(unique.length);
+  const uAtk = new Float64Array(unique.length);
+  const uMove = new Float64Array(unique.length);
 
   const out = emptyMetrics();
   let passed = 0;
 
-  for (let b = 0; b < bundles.length; b += 1) {
+  for (let b = part.index; b < bundles.length; b += part.of) {
     const sums = bundles[b].sums;
     for (let s = 0; s < statSets.length; s += 1) {
       const stats = statSets[s];
-      core(compiled, sums, stats.crit, stats.spec, stats.swift, stats.prow, out);
-      if (critMin != null && out.critRate < critMin) continue;
-      if (atkMin != null && Math.min(out.atk, SPEED_CAP) < atkMin) continue;
-      if (moveMin != null && Math.min(out.move, SPEED_CAP) < moveMin) continue;
-      passed += 1;
-
-      const hit = out.hit;
-      const dps = out.dps;
-      // 한 방이 나보다 작은 첫 자리. 그 앞은 전부 한 방이 같거나 크다.
-      let low = 0;
-      let high = frontHit.length;
-      while (low < high) {
-        const mid = (low + high) >> 1;
-        if (frontHit[mid] >= hit) low = mid + 1;
-        else high = mid;
+      for (let u = 0; u < unique.length; u += 1) {
+        core(unique[u], sums, stats.crit, stats.spec, stats.swift, stats.prow, out);
+        uHit[u] = out.hit;
+        uDps[u] = out.dps;
+        uCrit[u] = out.critRate;
+        uAtk[u] = out.atk;
+        uMove[u] = out.move;
       }
-      const at = low;
-      // 앞 구간의 DPS 최대는 바로 앞 점이 든다. 그걸 못 넘으면 진 것이다.
-      if (at > 0 && dps <= frontDps[at - 1] * (1 + EPSILON)) continue;
-
-      // 한 방이 같고 DPS가 낮은 점은 내가 이긴다.
-      let from = at;
-      while (from > 0 && frontHit[from - 1] === hit) from -= 1;
-      // 한 방이 낮은 점 가운데 DPS도 나를 못 넘는 것들.
-      let to = at;
-      while (to < frontHit.length && frontDps[to] <= dps * (1 + EPSILON)) to += 1;
-
-      frontHit.splice(from, to - from, hit);
-      frontDps.splice(from, to - from, dps);
-      frontBundle.splice(from, to - from, b);
-      frontStats.splice(from, to - from, s);
+      let allHit = 0;
+      let allDps = 0;
+      let allCrit = 0;
+      let allAtk = 0;
+      let allMove = 0;
+      for (let i = 0; i < mixes.length; i += 1) {
+        const at = ids[i];
+        let hit = 0;
+        let dps = 0;
+        let critRate = 0;
+        let atk = 0;
+        let move = 0;
+        if (at.length === 1) {
+          const u = at[0];
+          hit = uHit[u];
+          dps = uDps[u];
+          critRate = uCrit[u];
+          atk = uAtk[u];
+          move = uMove[u];
+        } else {
+          const probs = mixes[i].probs;
+          for (let j = 0; j < at.length; j += 1) {
+            const u = at[j];
+            const p = probs[j];
+            hit += p * uHit[u];
+            dps += p * uDps[u];
+            critRate += p * uCrit[u];
+            atk += p * uAtk[u];
+            move += p * uMove[u];
+          }
+        }
+        atk += mixes[i].atk;
+        if (!multi) {
+          allHit = hit;
+          allDps = dps;
+          allCrit = critRate;
+          allAtk = atk;
+          allMove = move;
+          break;
+        }
+        if (!fails(critRate, atk, move)) {
+          passedOf[i] += 1;
+          offer(fronts[i], hit, dps, b, s);
+        }
+        const w = weights[i];
+        allHit += w * hit;
+        allDps += w * dps;
+        allCrit += w * critRate;
+        allAtk += w * atk;
+        allMove += w * move;
+      }
+      if (fails(allCrit, allAtk, allMove)) continue;
+      passed += 1;
+      offer(main, allHit, allDps, b, s);
     }
   }
 
-  const front: FrontPoint[] = frontHit.map((_, index) => {
-    const stats = statSets[frontStats[index]];
-    const picked = bundles[frontBundle[index]];
-    const m = emptyMetrics();
-    core(compiled, picked.sums, stats.crit, stats.spec, stats.swift, stats.prow, m);
-    return { cand: { points: stats.points, pet: stats.pet, picks: picked.picks }, m };
+  const raw = (front: Front): RawFront => ({
+    ...front,
+    cands: front.hit.map((_, index) => {
+      const stats = statSets[front.stats[index]];
+      return { points: stats.points, pet: stats.pet, picks: bundles[front.bundle[index]].picks };
+    }),
   });
+  return {
+    count: bundles.length * statSets.length,
+    lockedOver: false,
+    passed,
+    main: raw(main),
+    // 서포터가 하나면 전체 평균이 곧 그 서포터다 — 따로 세우지 않았다.
+    each: multi ? fronts.map((front, i) => ({ passed: passedOf[i], front: raw(front) })) : [],
+  };
+}
 
-  return { count: bundles.length * statSets.length, passed, front, lockedOver: false };
+/** 나눠 훑은 프론티어들을 하나로. 전체 탐색의 순서대로 다시 내밀어, 값이 같은 후보는 한 번에 훑었을 때와 같은 쪽이 선다. */
+function mergeFronts(parts: readonly RawFront[]): RawFront {
+  if (parts.length === 1) return parts[0];
+  const all = parts.flatMap((front) => front.hit.map((hit, i) => ({ hit, dps: front.dps[i], b: front.bundle[i], s: front.stats[i], cand: front.cands[i] })));
+  all.sort((x, y) => x.b - y.b || x.s - y.s);
+  const merged = newFront();
+  // 자리를 되찾을 수 있게 bundle 칸에 all에서의 순번을 넣어 둔다.
+  all.forEach((item, index) => offer(merged, item.hit, item.dps, index, 0));
+  return {
+    hit: merged.hit,
+    dps: merged.dps,
+    bundle: merged.bundle.map((index) => all[index].b),
+    stats: merged.bundle.map((index) => all[index].s),
+    cands: merged.bundle.map((index) => all[index].cand),
+  };
+}
+
+/** 훑은 몫들을 합쳐 결과로 만든다 — 프론티어의 점마다 화면 값과 서포터마다의 손해를 잰다. */
+export function finish(preset: Preset, options: SearchOptions, scans: readonly Scan[]): SearchResult {
+  if (scans.length === 0 || scans.some((item) => item.lockedOver)) return { count: 0, passed: 0, front: [], supports: [], lockedOver: true };
+  const list = scenarios(preset, options.supports ?? defaultSupports());
+  const multi = list.length > 1 && scans.every((item) => item.each.length === list.length);
+  const main = mergeFronts(scans.map((item) => item.main));
+  const fronts = multi ? list.map((_, i) => mergeFronts(scans.map((item) => item.each[i].front))) : [];
+
+  const scratch = emptyMetrics();
+  const probe = emptyMetrics();
+  const pointsOf = (front: RawFront, mix: Mix): FrontPoint[] =>
+    front.cands.map((cand) => {
+      const sums = bundle(cand.picks);
+      const crit = statValue(preset, cand.points, cand.pet, 'crit');
+      const spec = statValue(preset, cand.points, cand.pet, 'spec');
+      const swift = statValue(preset, cand.points, cand.pet, 'swift');
+      const prow = statValue(preset, cand.points, cand.pet, 'prow');
+      const m = emptyMetrics();
+      mixCore(mix, sums, crit, spec, swift, prow, m, scratch);
+      // 이 세팅을 들고 서포터마다 갔을 때의 손해.
+      const loss = multi
+        ? list.map((item, j) => {
+            mixCore(item.mix, sums, crit, spec, swift, prow, probe, scratch);
+            return lossAgainst(fronts[j], probe.hit, probe.dps);
+          })
+        : [];
+      return { cand, m, loss };
+    });
+
+  return {
+    count: scans[0].count,
+    passed: scans.reduce((acc, item) => acc + item.passed, 0),
+    front: pointsOf(main, averageMix(list)),
+    supports: multi
+      ? list.map((item, i) => ({
+          key: item.key as SupporterId,
+          passed: scans.reduce((acc, part) => acc + part.each[i].passed, 0),
+          front: pointsOf(fronts[i], item.mix),
+        }))
+      : [],
+    lockedOver: false,
+  };
+}
+
+/** 한 번에 훑고 끝낸다. 화면은 여러 워커로 나눠 돌리고(useSearch), 테스트와 작은 탐색은 이것을 쓴다. */
+export function search(preset: Preset, options: SearchOptions = {}): SearchResult {
+  return finish(preset, options, [scan(preset, options)]);
 }

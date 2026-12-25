@@ -1,4 +1,5 @@
 // 검산용 프리셋 — SPEC.md 9장. 테스트만 읽는다.
+import { noWeights } from './constants';
 import { ENGRAVINGS } from './engravings';
 import { defaultPreset } from './storage';
 import type { Buffs, EngravingSetting, Pick, Preset, Role, Row, Stat } from './types';
@@ -24,7 +25,7 @@ export const specLink = (bonus: number, atSpec: number, share: number | null = n
 export const still = <T extends Row>(row: T, atCooldown = 0): T => ({ ...row, noCooldown: true, atCooldown });
 
 /** 검산값은 버프 없이 잰 것이다. 기본 프리셋의 만찬 · 서포터는 꺼 둔다. */
-export const NO_BUFFS: Buffs = { feast: 0, support: 'none', synergyCount: { critRate: 0, critHit: 0 } };
+export const NO_BUFFS: Buffs = { feast: 0, weights: noWeights(), synergyCount: { critRate: 0, critHit: 0 } };
 
 export function preset(patch: Partial<Preset>): Preset {
   return { ...defaultPreset('검산'), buffs: NO_BUFFS, ...patch };

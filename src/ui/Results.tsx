@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { compile, evaluate } from '../core/calc';
-import { BOOK_MAX, STATS, STAT_LABEL, STAT_SHORT } from '../core/constants';
+import { averageMix, evaluateMix, scenarios } from '../core/calc';
+import { BOOK_MAX, STATS, STAT_LABEL, STAT_SHORT, SUPPORTER_LABEL } from '../core/constants';
 import { engravingName, engravingShort } from '../core/engravings';
 import { candidateKey, damageSlots } from '../core/search';
 import { kneePoints, tradeFrom, tradeRatio } from '../core/trade';
-import type { Candidate, Metrics, Preset, Stat } from '../core/types';
+import type { Candidate, FrontPoint, Metrics, Preset, Stat, SupportSpecs, SupporterId } from '../core/types';
 import { Chart } from './Chart';
+import { Seg } from './controls';
 import { comma, percent, relative, signed, tone, tradeText } from './format';
 import { useFill } from './useFill';
 import { useSearch } from './useSearch';
@@ -90,8 +91,23 @@ function NumberCells({ m }: { m: Metrics }) {
 
 const allocText = (cand: Candidate) => STATS.map((key) => cand.points[key]).join(' · ');
 
-export function Results({ preset }: { preset: Preset }) {
-  const { busy, result } = useSearch(preset);
+/** 서포터마다의 손해 줄이 서면 위쪽 칸이 그만큼 높아진다(styles.css의 .results.grid.multi). 곡선도 같이 키운다. */
+const PLOT_TALL = 308;
+
+/** 무엇을 놓고 보는가 — 서포터 전부의 평균, 또는 서포터 한 명. */
+type View = 'avg' | SupporterId;
+
+/** 서포터들 가운데 가장 큰 손해 %. */
+const worstLoss = (point: FrontPoint): number => Math.max(0, ...point.loss) * 100;
+
+/** 손해 값 하나. 0이면 흐리게. */
+function Loss({ value }: { value: number }) {
+  return <span className={`n ${tone(value) === 'zero' ? 'zero' : ''}`}>{percent(value)}</span>;
+}
+
+export function Results({ preset, supports }: { preset: Preset; supports: SupportSpecs }) {
+  const { busy, result } = useSearch(preset, supports);
+  const [view, setView] = useState<View>('avg');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // 기준은 사용자가 '기준으로'를 눌러야만 바뀐다. 점을 옮겨 다녀도 곡선과 축은 그대로다.
   const [baseKey, setBaseKey] = useState<string | null>(null);
@@ -99,7 +115,9 @@ export function Results({ preset }: { preset: Preset }) {
   const fill = useFill();
   const listBox = useRef<HTMLDivElement>(null);
 
-  const front = useMemo(() => result?.front ?? [], [result]);
+  // 서포터가 둘 이상일 때만 서포터마다의 결과가 있다. 보던 서포터가 빠지면 전체 평균으로 돌아간다.
+  const active = useMemo(() => result?.supports.find((item) => item.key === view) ?? null, [result, view]);
+  const front = useMemo(() => active?.front ?? result?.front ?? [], [result, active]);
   const keys = useMemo(() => front.map((point) => candidateKey(point.cand)), [front]);
   const selected = Math.max(selectedKey ? keys.indexOf(selectedKey) : -1, 0);
   // 다시 계산해서 기준이 프론티어에서 사라지면 한 방 1등으로 돌아간다.
@@ -139,9 +157,25 @@ export function Results({ preset }: { preset: Preset }) {
       </section>
     );
   }
+
+  // 손해를 잰 서포터들 — 점마다의 loss와 같은 순서다.
+  const lossKeys = result.supports.map((item) => item.key);
+  const multi = lossKeys.length > 0;
+  const views = multi && (
+    <div className="views">
+      <Seg
+        label="보기"
+        value={active ? active.key : 'avg'}
+        options={[{ value: 'avg' as View, label: '전체 평균' }, ...lossKeys.map((key) => ({ value: key as View, label: SUPPORTER_LABEL[key] }))]}
+        onChange={setView}
+      />
+    </div>
+  );
+
   if (front.length === 0) {
     return (
       <section ref={fill} className={`results ${busy ? 'busy' : ''}`} aria-label="결과">
+        {views}
         <p className="empty">조건에 맞는 세팅이 없습니다.</p>
       </section>
     );
@@ -167,17 +201,20 @@ export function Results({ preset }: { preset: Preset }) {
   const topLevel = Math.max(0, ...damageSlots(preset));
   const slotGain = new Map<string, number>();
   if (topLevel > 0) {
-    const compiled = compile(preset);
+    // 보고 있는 보기와 같은 값으로 잰다 — 전체 평균이면 평균으로, 서포터 하나면 그 서포터로.
+    const list = scenarios(preset, supports);
+    const mix = (active && list.find((item) => item.key === active.key)?.mix) ?? averageMix(list);
     const flat = shown.cand.picks.map((pick) => ({ ...pick, slotLevel: 0 }));
-    const floor = evaluate(preset, { ...shown.cand, picks: flat }, compiled).hit;
+    const floor = evaluateMix(preset, { ...shown.cand, picks: flat }, mix).hit;
     for (const pick of shown.cand.picks) {
       const lifted = flat.map((item) => (item.id === pick.id ? { ...item, slotLevel: topLevel } : item));
-      slotGain.set(pick.id, relative(evaluate(preset, { ...shown.cand, picks: lifted }, compiled).hit, floor));
+      slotGain.set(pick.id, relative(evaluateMix(preset, { ...shown.cand, picks: lifted }, mix).hit, floor));
     }
   }
 
   return (
-    <section ref={fill} className={`results grid ${busy ? 'busy' : ''}`} aria-label="결과">
+    <section ref={fill} className={`results grid ${multi ? 'multi' : ''} ${busy ? 'busy' : ''}`} aria-label="결과">
+      {views}
       <div className="res-top">
         <div className="chart-box">
           <div className="bar">
@@ -198,6 +235,7 @@ export function Results({ preset }: { preset: Preset }) {
             base={baseIndex}
             ghost={ghost ? ghost.map(rel) : null}
             knees={{ index: knees, labels: kneeLabels }}
+            plotHeight={multi ? PLOT_TALL : undefined}
             onSelect={(index) => setSelectedKey(keys[index])}
           />
           {busy && <span className="working">계산 중</span>}
@@ -212,6 +250,7 @@ export function Results({ preset }: { preset: Preset }) {
                 <th>한 방</th>
                 <th>DPS</th>
                 <th>쿨딜비</th>
+                {multi && <th>최대 손해</th>}
                 <th>치적</th>
                 <th>공속</th>
                 <th>이속</th>
@@ -236,6 +275,12 @@ export function Results({ preset }: { preset: Preset }) {
                     <Delta value={at.y} isBase={isBase} />
                     {/* 옆의 두 값(기준 대비 한 방 · DPS)을 나눈 것. 줄마다 암산하던 일을 대신한다. */}
                     <td className={`n ${isBase ? 'zero' : 'ratio'}`}>{isBase ? '기준' : tradeText(tradeFrom(base.m, item.m))}</td>
+                    {/* 이 세팅을 들고 다른 서포터와 갔을 때, 가장 손해가 큰 곳에서의 손해. 기준과는 무관하다. */}
+                    {multi && (
+                      <td>
+                        <Loss value={worstLoss(item)} />
+                      </td>
+                    )}
                     <NumberCells m={item.m} />
                     <td className="l">
                       <Picks cand={item.cand} baseIds={isBase ? null : baseIds} />
@@ -362,6 +407,20 @@ export function Results({ preset }: { preset: Preset }) {
               {shownIsBase ? '기준' : signed(relative(base.m.hit, shown.m.hit), 0)}
             </dd>
           </div>
+          {/* 서포터마다의 손해 — 그 서포터와 갈 때, 한 방과 DPS를 둘 다 이만큼 더 주는 세팅이 따로 있다. */}
+          {multi && (
+            <div className="wide loss">
+              <dt>손해</dt>
+              <dd>
+                {lossKeys.map((key, index) => (
+                  <span key={key} className="pair">
+                    {SUPPORTER_LABEL[key]}
+                    <Loss value={(shown.loss[index] ?? 0) * 100} />
+                  </span>
+                ))}
+              </dd>
+            </div>
+          )}
         </dl>
 
         {/* 고른 점 칸의 남은 높이를 다 쓴다. 칸의 높이가 고정이라, 내용이 늘어도 아래 목록은 안 밀린다. */}

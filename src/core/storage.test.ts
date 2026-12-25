@@ -74,3 +74,42 @@ describe('기타 묶음의 각인', () => {
     expect(read('excluded')?.['magick-stream'].role).toBe('excluded');
   });
 });
+
+describe('서포터', () => {
+  const weights = (buffs: unknown) => buffsOf(buffs)?.weights;
+  const none = { bard: 0, holyknight: 0, valkyrie: 0, artist: 0, eadalin: 0, azakiel: 0 };
+
+  it('가중치는 그대로 읽고, 범위를 벗어나면 자른다', () => {
+    expect(weights({ weights: { bard: 2, eadalin: 5 } })).toEqual({ ...none, bard: 2, eadalin: 5 });
+    expect(weights({ weights: { bard: 99, eadalin: -3, artist: 1.6 } })).toEqual({ ...none, bard: 9, artist: 2 });
+  });
+
+  it('하나만 고르던 옛 저장분 — 고른 서포터에 1점. 파티 서포터는 서포터 직업 넷에', () => {
+    expect(weights({ support: 'eadalin' })).toEqual({ ...none, eadalin: 1 });
+    expect(weights({ support: 'azakiel' })).toEqual({ ...none, azakiel: 1 });
+    expect(weights({ support: 'party' })).toEqual({ ...none, bard: 1, holyknight: 1, valkyrie: 1, artist: 1 });
+    expect(weights({ support: true })).toEqual({ ...none, bard: 1, holyknight: 1, valkyrie: 1, artist: 1 });
+    expect(weights({ support: 'none' })).toEqual(none);
+    expect(weights({})).toEqual(none);
+  });
+
+  it('버프 표는 저장소에 한 벌 — 없으면 기본값, 있으면 숫자만 가져온다', () => {
+    const fresh = readStore({ presets: [{ id: 'a', name: '가' }] });
+    expect(fresh.supports.artist.map((buff) => [buff.id, buff.move, buff.rate])).toEqual([['common', 9, 100], ['orchid', 0, 50], ['setting-moon', 10, 90]]);
+    expect(fresh.supports.eadalin[0]).toMatchObject({ atk: 20, move: 10, crit: 9, rate: 100 });
+
+    const saved = readStore({
+      supports: {
+        artist: [{ id: 'setting-moon', label: '바꾼 이름', move: 12, rate: 140 }, { id: 'gone', move: 99, rate: 50 }],
+        eadalin: 'broken',
+      },
+      presets: [{ id: 'a', name: '가' }],
+    });
+    const moon = saved.supports.artist[2];
+    // 이름과 버프의 목록은 코드의 것, 숫자는 저장분의 것. 유효율은 0~100으로 자른다.
+    expect(moon).toMatchObject({ id: 'setting-moon', label: '저무는 달', move: 12, rate: 100, atk: 0 });
+    expect(saved.supports.artist).toHaveLength(3);
+    expect(saved.supports.eadalin[0].atk).toBe(20);
+  });
+});
+

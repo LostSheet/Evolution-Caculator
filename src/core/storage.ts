@@ -1,7 +1,21 @@
 // 프리셋 저장 — SPEC.md 3장. 브라우저 localStorage 한 칸에 전부 든다.
-import { BOOK_MAX, CRIT_HIT_SYNERGY, CRIT_SYNERGY, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, SYNERGY_MAX } from './constants';
+import {
+  BOOK_MAX,
+  CRIT_HIT_SYNERGY,
+  CRIT_SYNERGY,
+  HUMAN_SUPPORTERS,
+  POINT_MAX,
+  SLOT_COUNT,
+  SLOT_MAX,
+  STATS,
+  SUPPORTER_IDS,
+  SYNERGY_MAX,
+  WEIGHT_MAX,
+  defaultSupports,
+  noWeights,
+} from './constants';
 import { ENGRAVINGS, canBeCandidate, defaultSetting, hasShare, type EngravingDef } from './engravings';
-import type { EngravingSetting, Preset, Role, Row, Slots, Stat } from './types';
+import type { EngravingSetting, Preset, Role, Row, Slots, Stat, SupportSpecs, SupporterId } from './types';
 
 const KEY = 'arkcalc.v3';
 const BROKEN_KEY = 'arkcalc.v3.broken';
@@ -17,6 +31,8 @@ export interface Store {
    * 프리셋의 engravings[id].book은 늘 이 값을 따른다(withBooks) — 계산은 프리셋만 보면 된다.
    */
   books: Record<string, number>;
+  /** 서포터마다의 버프 표. 서포터는 캐릭터가 바뀌어도 같으니 여기에 한 벌만 둔다. */
+  supports: SupportSpecs;
   presets: Preset[];
 }
 
@@ -32,8 +48,8 @@ export function defaultPreset(name: string): Preset {
     base: { crit: 76, spec: 76, swift: 76, prow: 76 },
     range: { crit: [0, POINT_MAX], spec: [0, 0], swift: [0, POINT_MAX], prow: [0, POINT_MAX] },
     pet: 'auto',
-    // 레이드에서는 거의 늘 받는 것들이라 켠 채로 시작한다.
-    buffs: { feast: 5, support: 'party', synergyCount: { critRate: 0, critHit: 0 } },
+    // 레이드에서는 거의 늘 받는 것들이라 켠 채로 시작한다. 서포터는 에아달린과 사람 서포터 넷을 똑같이.
+    buffs: { feast: 5, weights: weightsOf([...HUMAN_SUPPORTERS, 'eadalin']), synergyCount: { critRate: 0, critHit: 0 } },
     rows: [],
     slots: [0, 0, 0, 0, 0],
     // 비어 있으면 전부 기본값이다 — 상시는 후보, 조건부는 비중 0.
@@ -41,6 +57,13 @@ export function defaultPreset(name: string): Preset {
     utility: 0,
     cond: { critMin: null, atkMin: null, moveMin: null },
   };
+}
+
+/** 적은 서포터들에 1점씩, 나머지는 0. */
+export function weightsOf(ids: readonly SupporterId[]): Record<SupporterId, number> {
+  const weights = noWeights();
+  for (const id of ids) weights[id] = 1;
+  return weights;
 }
 
 /** 프리셋의 유물 단계를 공용 값에 맞춘다. 역할과 비중은 프리셋의 것 그대로다. */
@@ -185,9 +208,14 @@ export function sanitizePreset(raw: unknown): Preset | null {
   if (raw.pet === 'auto' || raw.pet === 'none' || isStat(raw.pet)) preset.pet = raw.pet;
   if (isObject(raw.buffs)) {
     const feast = raw.buffs.feast === 6 ? 6 : raw.buffs.feast === 5 ? 5 : 0;
-    // 옛 꼴은 서포터를 켬/끔으로만 들었다.
+    // 서포터마다의 가중치. 옛 꼴은 서포터를 하나만 골랐다 — 켬/끔으로(true), 또는 이름으로.
+    // 옛 '파티 서포터'는 서포터 직업 넷을 가리지 않았으니 넷에 똑같이 준다.
     const was = raw.buffs.support;
-    const support = was === true ? 'party' : was === 'party' || was === 'eadalin' || was === 'azakiel' ? was : 'none';
+    let weights = noWeights();
+    if (isObject(raw.buffs.weights)) {
+      for (const id of SUPPORTER_IDS) weights[id] = int(raw.buffs.weights[id], 0, WEIGHT_MAX, 0);
+    } else if (was === true || was === 'party') weights = weightsOf(HUMAN_SUPPORTERS);
+    else if (was === 'eadalin' || was === 'azakiel') weights = weightsOf([was]);
     // 옛 꼴 둘: 치명타 시너지를 켬/끔으로(critSynergy), 또는 %로(synergy) 들었다. 준 사람 수로 옮긴다.
     // %로 들던 치피 시너지는 버린다 — 게임에 없는 시너지다.
     const counts = isObject(raw.buffs.synergyCount) ? raw.buffs.synergyCount : null;
@@ -195,7 +223,7 @@ export function sanitizePreset(raw: unknown): Preset | null {
     const fromPercent = (value: unknown, each: number) => int(Math.round(finite(value, 0) / each), 0, SYNERGY_MAX, 0);
     preset.buffs = {
       feast,
-      support,
+      weights,
       synergyCount: counts
         ? { critRate: int(counts.critRate, 0, SYNERGY_MAX, 0), critHit: int(counts.critHit, 0, SYNERGY_MAX, 0) }
         : {
@@ -218,7 +246,30 @@ export function sanitizePreset(raw: unknown): Preset | null {
 
 function freshStore(): Store {
   const preset = defaultPreset('새 프리셋');
-  return { version: 1, activeId: preset.id, theme: 'dark', books: {}, presets: [preset] };
+  return { version: 1, activeId: preset.id, theme: 'dark', books: {}, supports: defaultSupports(), presets: [preset] };
+}
+
+/**
+ * 저장된 서포터 버프 표를 읽는다. 어떤 버프가 있는지는 코드가 정하고, 저장분에서는 숫자만 가져온다 —
+ * 버프가 늘거나 이름이 바뀌어도 옛 저장분이 그대로 읽힌다.
+ */
+function readSupports(raw: unknown): SupportSpecs {
+  const specs = defaultSupports();
+  if (!isObject(raw)) return specs;
+  for (const id of SUPPORTER_IDS) {
+    const saved = raw[id];
+    if (!Array.isArray(saved)) continue;
+    for (const buff of specs[id]) {
+      const item = saved.find((entry) => isObject(entry) && entry.id === buff.id);
+      if (!isObject(item)) continue;
+      buff.atk = finite(item.atk, buff.atk);
+      buff.move = finite(item.move, buff.move);
+      buff.attack = finite(item.attack, buff.attack);
+      buff.crit = finite(item.crit, buff.crit);
+      buff.rate = Math.min(100, Math.max(0, finite(item.rate, buff.rate)));
+    }
+  }
+  return specs;
 }
 
 /** 저장분을 읽어 쓸 수 있는 꼴로 만든다. 못 쓰는 모양이면 던진다. */
@@ -235,7 +286,7 @@ export function readStore(parsed: unknown): Store {
   }
   const presets = read.map((preset) => withBooks(preset, books));
   const activeId = presets.some((preset) => preset.id === parsed.activeId) ? text(parsed.activeId) : presets[0].id;
-  return { version: 1, activeId, theme: parsed.theme === 'light' ? 'light' : 'dark', books, presets };
+  return { version: 1, activeId, theme: parsed.theme === 'light' ? 'light' : 'dark', books, supports: readSupports(parsed.supports), presets };
 }
 
 export function loadStore(): Store {

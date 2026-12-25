@@ -3,7 +3,7 @@ import {
   BASE_CRIT_DAMAGE,
   CRIT_HIT_SYNERGY,
   CRIT_SYNERGY,
-  SUPPORTERS,
+  SUPPORTER_IDS,
   CDR_PER_SWIFT,
   CRIT_PER_STAT,
   DEALT_PER_PROW,
@@ -11,9 +11,10 @@ import {
   SPEED_CAP,
   SPEED_PER_SWIFT,
   STAT_PER_POINT,
+  defaultSupports,
 } from './constants';
 import { ENGRAVING_BY_ID, engravingValue } from './engravings';
-import type { Candidate, Metrics, Pick, Points, Preset, Stat } from './types';
+import type { Candidate, Metrics, Pick, Points, Preset, Stat, SupportBuff, SupportSpecs, SupporterId } from './types';
 
 /** 각인들(또는 고정 줄들)이 대상별로 얹는 몫. dealt만 곱이고 나머지는 합이다. */
 export interface Sums {
@@ -49,6 +50,16 @@ interface LinkedRow {
   /** 이 줄이 걸리는 딜은 쿨감으로 빨라지지 않는다. */
   still: boolean;
 }
+
+/** 서포터의 버프가 켜지고 꺼진 한 가지 경우에 받는 것. 전부 %. */
+export interface SupportState {
+  atk: number;
+  move: number;
+  attack: number;
+  crit: number;
+}
+
+const NO_SUPPORT: SupportState = { atk: 0, move: 0, attack: 0, crit: 0 };
 
 export interface Compiled {
   fixed: Sums;
@@ -141,7 +152,7 @@ function perCycle(sharePercent: number, row: { noCooldown?: boolean; atCooldown?
 }
 
 /** 프리셋의 효과 줄을 계산하기 좋은 꼴로 편다. 끈 줄은 버린다. */
-export function compile(preset: Preset): Compiled {
+export function compile(preset: Preset, support: SupportState = NO_SUPPORT): Compiled {
   const fixed = emptySums();
   const speedRows: SpeedRow[] = [];
   const critRows: LinkedRow[] = [];
@@ -149,15 +160,14 @@ export function compile(preset: Preset): Compiled {
   const critPending: Extract<Preset['rows'][number], { kind: 'crit' }>[] = [];
 
   // 레이드에서 받는 버프 — 만찬 · 서포터 · 치명타 시너지.
-  const supporter = SUPPORTERS[preset.buffs?.support] ?? SUPPORTERS.none;
   fixed.bothSpeed += num(preset.buffs?.feast);
-  fixed.atkSpeed += supporter.atk;
-  fixed.moveSpeed += supporter.move;
-  fixed.attackPower += supporter.attack;
+  fixed.atkSpeed += support.atk;
+  fixed.moveSpeed += support.move;
+  fixed.attackPower += support.attack;
   // 시너지는 준 사람 수로 센다. 같은 종류끼리는 더한다 — 치적 9%씩, 치명타 시 피해 8%씩.
-  // 에아달린의 치명타 저항 감소도 치적 시너지 한 개로 센다.
+  // 서포터가 주는 치적(에아달린의 치명타 저항 감소)도 여기에 더한다.
   const count = preset.buffs?.synergyCount;
-  fixed.critRate += CRIT_SYNERGY * (Math.max(num(count?.critRate), 0) + (supporter.crit ? 1 : 0));
+  fixed.critRate += support.crit + CRIT_SYNERGY * Math.max(num(count?.critRate), 0);
   // 치명타 시 피해 시너지는 적에게 걸리는 효과다. 시너지끼리 더한 다음, 자기 쪽 것과는 곱한다.
   const synergyK = 1 + (CRIT_HIT_SYNERGY * Math.max(num(count?.critHit), 0)) / 100;
 
@@ -314,16 +324,158 @@ export function core(
   out.cooldown = (1 - cdRemain) * 100;
 }
 
-export function evaluate(preset: Preset, cand: Candidate, compiled: Compiled = compile(preset)): Metrics {
+/** 확률로 섞을 경우들. probs의 합은 1이다. */
+export interface Mix {
+  states: Compiled[];
+  probs: number[];
+  /** 경우들에 넣지 않고 따로 얹는 공격 속도 %(평균). 공격 속도가 딜을 못 바꿀 때만 0이 아니다. */
+  atk: number;
+}
+
+/** 서포터 한 명과 갈 때 — 그 서포터의 버프가 켜지고 꺼진 경우들. 서포터가 없으면 key가 null이다. */
+export interface Scenario {
+  key: SupporterId | null;
+  /** 전체 평균에서의 몫. 다 더하면 1이다. */
+  weight: number;
+  mix: Mix;
+}
+
+/**
+ * 버프들이 켜지고 꺼진 경우를 다 편다. 버프끼리는 따로 켜지고 꺼진다고 본다.
+ *
+ * 속도를 평균 내지 않고 경우를 가르는 까닭: 속도에는 상한(40%)이 있어서, 버프가 켜졌을 때만 상한에 닿는 세팅은
+ * 평균 낸 속도로 계산하면 실제보다 좋게 나온다.
+ *
+ * 유효율이 100%인 버프는 늘 켜진 것이라 가르지 않는다.
+ *
+ * 공격 속도는 그것을 따라가는 효과 줄이 있을 때만 딜을 바꾼다. 그런 줄이 없으면(atkMatters가 거짓) 공격 속도는
+ * 경우에 넣지 않고 평균만 따로 낸다 — 화면의 공격 속도는 어차피 평균이고, 갈라 볼 경우가 그만큼 준다.
+ */
+function supportStates(buffs: readonly SupportBuff[], atkMatters: boolean): { states: { state: SupportState; p: number }[]; atk: number } {
+  let states: { state: SupportState; p: number }[] = [{ state: { atk: 0, move: 0, attack: 0, crit: 0 }, p: 1 }];
+  let atk = 0;
+  for (const buff of buffs) {
+    const rate = clamp(num(buff.rate), 0, 100) / 100;
+    if (rate <= 0) continue;
+    const on: SupportState = { atk: num(buff.atk), move: num(buff.move), attack: num(buff.attack), crit: num(buff.crit) };
+    if (!atkMatters) {
+      atk += on.atk * rate;
+      on.atk = 0;
+    }
+    if (on.atk === 0 && on.move === 0 && on.attack === 0 && on.crit === 0) continue;
+    if (rate >= 1) {
+      // 이미 갈린 경우들 전부에 얹는다.
+      for (const item of states) {
+        item.state.atk += on.atk;
+        item.state.move += on.move;
+        item.state.attack += on.attack;
+        item.state.crit += on.crit;
+      }
+      continue;
+    }
+    states = states.flatMap((item) => [
+      {
+        state: { atk: item.state.atk + on.atk, move: item.state.move + on.move, attack: item.state.attack + on.attack, crit: item.state.crit + on.crit },
+        p: item.p * rate,
+      },
+      { state: { ...item.state }, p: item.p * (1 - rate) },
+    ]);
+  }
+  return { states, atk };
+}
+
+/**
+ * 가중치가 0이 아닌 서포터마다 한 벌. 하나도 없으면 서포터 없이 가는 한 벌만 낸다.
+ * 받는 것이 같은 경우는 서포터가 달라도 같은 Compiled를 나눠 쓴다 — 탐색이 그것을 한 번만 계산한다.
+ */
+export function scenarios(preset: Preset, specs: SupportSpecs): Scenario[] {
+  const weights = preset.buffs?.weights;
+  const used = SUPPORTER_IDS.filter((id) => num(weights?.[id]) > 0);
+  if (used.length === 0) return [{ key: null, weight: 1, mix: { states: [compile(preset)], probs: [1], atk: 0 } }];
+  const atkMatters = preset.rows.some((row) => row.on && row.kind === 'speed' && row.source === 'atkSpeed');
+  const total = used.reduce((acc, id) => acc + num(weights[id]), 0);
+  const made = new Map<string, Compiled>();
+  const compiled = (state: SupportState): Compiled => {
+    const key = `${state.atk}|${state.move}|${state.attack}|${state.crit}`;
+    let item = made.get(key);
+    if (!item) {
+      item = compile(preset, state);
+      made.set(key, item);
+    }
+    return item;
+  };
+  return used.map((id) => {
+    const { states, atk } = supportStates(specs[id] ?? [], atkMatters);
+    return {
+      key: id,
+      weight: num(weights[id]) / total,
+      mix: { states: states.map((item) => compiled(item.state)), probs: states.map((item) => item.p), atk },
+    };
+  });
+}
+
+/** 전체 평균 — 서포터들의 경우를 가중치만큼씩 한데 섞는다. */
+export function averageMix(list: readonly Scenario[]): Mix {
+  if (list.length === 1) return list[0].mix;
+  const states: Compiled[] = [];
+  const probs: number[] = [];
+  let atk = 0;
+  for (const item of list) {
+    item.mix.states.forEach((state, index) => {
+      states.push(state);
+      probs.push(item.weight * item.mix.probs[index]);
+    });
+    atk += item.weight * item.mix.atk;
+  }
+  return { states, probs, atk };
+}
+
+const METRIC_KEYS = Object.keys(emptyMetrics()) as (keyof Metrics)[];
+
+/**
+ * 경우들을 확률로 섞은 평균을 out에 쓴다. 한 방과 DPS뿐 아니라 치적 · 속도 같은 화면 값도 평균이다.
+ * 경우가 하나면 core와 같다. scratch는 중간 계산에 쓰는 빈 칸이다.
+ */
+export function mixCore(
+  mix: Mix,
+  engr: Sums,
+  crit: number,
+  spec: number,
+  swift: number,
+  prow: number,
+  out: Metrics,
+  scratch: Metrics,
+): void {
+  const states = mix.states;
+  if (states.length === 1) {
+    core(states[0], engr, crit, spec, swift, prow, out);
+  } else {
+    for (const key of METRIC_KEYS) out[key] = 0;
+    for (let i = 0; i < states.length; i += 1) {
+      core(states[i], engr, crit, spec, swift, prow, scratch);
+      const p = mix.probs[i];
+      for (const key of METRIC_KEYS) out[key] += p * scratch[key];
+    }
+  }
+  out.atk += mix.atk;
+}
+
+export function evaluateMix(preset: Preset, cand: Candidate, mix: Mix): Metrics {
   const out = emptyMetrics();
-  core(
-    compiled,
+  mixCore(
+    mix,
     bundle(cand.picks),
     statValue(preset, cand.points, cand.pet, 'crit'),
     statValue(preset, cand.points, cand.pet, 'spec'),
     statValue(preset, cand.points, cand.pet, 'swift'),
     statValue(preset, cand.points, cand.pet, 'prow'),
     out,
+    emptyMetrics(),
   );
   return out;
+}
+
+/** 후보 하나를 전체 평균으로 잰다. 서포터가 하나면 그 서포터로, 없으면 서포터 없이. */
+export function evaluate(preset: Preset, cand: Candidate, specs: SupportSpecs = defaultSupports()): Metrics {
+  return evaluateMix(preset, cand, averageMix(scenarios(preset, specs)));
 }

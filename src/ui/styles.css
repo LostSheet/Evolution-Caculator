@@ -406,6 +406,119 @@ h2 small {
   color: var(--ink3);
 }
 
+/* 서포터 표 — 서포터 줄에는 가중치와 평균 낸 버프, 이름을 누르면 그 아래에 버프마다의 값과 유효율 */
+h2 .seg.end {
+  margin-left: auto;
+}
+
+h2 .seg button {
+  font-weight: 500;
+  font-size: 12.5px;
+}
+
+h2 .seg button.on {
+  font-weight: 600;
+}
+
+/* 열 폭을 못 박는다 — 버프를 펴도 열이 움직이지 않게 */
+.sup-t {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.sup-t th {
+  width: 52px;
+  padding: 4px 6px 4px 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink3);
+  text-align: right;
+}
+
+.sup-t th:first-child {
+  width: auto;
+}
+
+.sup-t th:last-child {
+  width: 46px;
+}
+
+.sup-t td {
+  padding: 3px 6px 3px 0;
+  text-align: right;
+}
+
+.sup-t .who td {
+  border-top: 1px solid var(--line);
+}
+
+.sup-t th:last-child,
+.sup-t td:last-child {
+  padding-right: 0;
+}
+
+.sup-t td:first-child {
+  text-align: left;
+}
+
+.sup-t .num {
+  width: 46px;
+}
+
+/* 평균 낸 값 — 아래 입력 칸의 숫자와 오른쪽 끝이 맞게 */
+.sup-t .sum {
+  padding-right: 15px;
+  color: var(--ink2);
+}
+
+.sup-t .who.out .fold,
+.sup-t .who.out .sum {
+  opacity: 0.4;
+}
+
+.sup-t .buff .name {
+  padding-left: 15px;
+  color: var(--ink2);
+  white-space: nowrap;
+}
+
+.sup-t .buff + .who td {
+  padding-top: 5px;
+}
+
+.fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 2px 0;
+  font-size: 13.5px;
+  white-space: nowrap;
+  background: none;
+  border: 0;
+}
+
+.fold::before {
+  content: '';
+  border-left: 5px solid var(--ink3);
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+}
+
+.fold[aria-expanded='true']::before {
+  transform: rotate(90deg);
+}
+
+.fold:hover {
+  color: var(--gold-t);
+}
+
+/* 값이 0인 칸 — 그 버프가 주지 않는 것 */
+.num.nil {
+  color: var(--ink3);
+}
+
 /* 각인 표 — 딜 각인 전부가 처음부터 깔려 있다 */
 .eng-t {
   width: 100%;
@@ -549,6 +662,26 @@ h2 small {
     'chart detail'
     'list list';
   gap: 20px 40px;
+}
+
+/* 서포터가 둘 이상이면 맨 위에 보기를 고르는 줄이 서고, 고른 점에 손해 줄이 하나 더 선다.
+   그 한 줄(28px)만큼 위쪽을 키운다 — Results.tsx의 PLOT_TALL과 짝이다. */
+.results.grid.multi {
+  --top-h: 418px;
+  grid-template-rows: auto var(--top-h) minmax(160px, 1fr);
+  grid-template-areas:
+    'view view'
+    'chart detail'
+    'list list';
+}
+
+.views {
+  grid-area: view;
+  display: flex;
+  align-items: center;
+  min-height: 28px;
+  /* 줄 사이 간격(20px)이 여기서는 넓다 */
+  margin-bottom: -8px;
 }
 
 .res-top {
@@ -912,6 +1045,45 @@ h2 small {
   margin-right: 14px;
 }
 
+/* 서포터마다의 손해 — 서포터가 많으면 다음 줄로 넘긴다.
+   폭을 0으로 두고 최소 폭으로 채운다: 이 줄의 길이가 위 네 칸의 폭을 밀어내지 않게. */
+.d-nums .loss {
+  width: 0;
+  min-width: 100%;
+}
+
+.d-nums .loss dt {
+  flex: none;
+}
+
+.d-nums .loss dd {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  margin-right: 0;
+}
+
+/* 서포터 이름과 값은 같이 넘어간다 */
+.d-nums .loss .pair {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.d-nums .loss .pair .n {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.d-nums .loss .pair .zero {
+  color: var(--ink3);
+}
+
 .dim {
   color: var(--ink3);
   font-size: 13.5px;
@@ -965,6 +1137,15 @@ h2 small {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
     grid-template-areas:
+      'chart'
+      'detail'
+      'list';
+  }
+
+  .results.grid.multi {
+    grid-template-rows: none;
+    grid-template-areas:
+      'view'
       'chart'
       'detail'
       'list';
