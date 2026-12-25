@@ -6,7 +6,7 @@ import { candidateKey, damageSlots } from '../core/search';
 import { kneePoints, tradeFrom, tradeRatio } from '../core/trade';
 import type { Candidate, FrontPoint, Metrics, Preset, Stat, SupportSpecs, SupporterId } from '../core/types';
 import { Chart } from './Chart';
-import { Seg } from './controls';
+import { Hint, Seg } from './controls';
 import { comma, percent, relative, signed, tone, tradeText } from './format';
 import { EngravingIcon } from './icons';
 import { useFill } from './useFill';
@@ -254,7 +254,15 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
                 <th>한 방</th>
                 <th>DPS</th>
                 <th>쿨딜비</th>
-                {multi && <th>최대 손해</th>}
+                {multi && (
+                  <th>
+                    <Hint label="최대 손해">
+                      <p>이 줄의 세팅을 그대로 들고 다른 서포터와 갔을 때, 가장 손해가 큰 서포터에서의 손해입니다.</p>
+                      <p>손해 1%는 그 서포터와 갈 때 한 방과 DPS를 둘 다 1% 더 올려 주는 세팅이 따로 있다는 뜻입니다. 0%면 그 서포터와 갈 때도 최선입니다.</p>
+                      <p>작을수록 어디로 가든 무방한 세팅입니다. 서포터마다의 값은 고른 점의 손해 줄에 나옵니다.</p>
+                    </Hint>
+                  </th>
+                )}
                 <th>치적</th>
                 <th>공속</th>
                 <th>이속</th>

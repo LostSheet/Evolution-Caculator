@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 
 const show = (value: number | null): string => (value == null ? '' : String(value));
 
@@ -171,5 +172,73 @@ export function Check({ on, onChange, label, disabled = false }: { on: boolean; 
       <span className="box" />
       {label}
     </button>
+  );
+}
+
+/** 설명 말풍선의 폭. 화면 끝에 닿으면 이만큼 안쪽으로 당긴다. */
+const HINT_WIDTH = 320;
+
+/**
+ * 뜻을 물어볼 수 있는 라벨. 밑줄 친 라벨과 `?`를 누르면 바로 아래에 설명이 뜬다.
+ *
+ * 설명은 늘 깔아 두지 않는다 — 물었을 때만 보인다. 바깥을 누르거나 Esc를 누르거나, 화면이 움직이면(스크롤 · 크기 변경) 닫힌다.
+ * 말풍선은 body에 붙인다: 표 머리처럼 잘리거나 다른 것 밑에 깔리는 자리에서도 온전히 보인다.
+ */
+export function Hint({ label, children }: { label: string; children: ReactNode }) {
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+
+  useEffect(() => {
+    if (!at) return;
+    const close = () => setAt(null);
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (button.current?.contains(target) || box.current?.contains(target)) return;
+      close();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    window.addEventListener('pointerdown', onPointer);
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', close);
+    // 안쪽에서 따로 스크롤하는 칸(목록)도 잡으려고 캡처로 듣는다.
+    window.addEventListener('scroll', close, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointer);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', close, true);
+    };
+  }, [at]);
+
+  const toggle = () => {
+    const rect = button.current?.getBoundingClientRect();
+    if (at || !rect) {
+      setAt(null);
+      return;
+    }
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - HINT_WIDTH - 8));
+    setAt({ left, top: rect.bottom + 6 });
+  };
+
+  return (
+    <>
+      <button ref={button} type="button" className="hint-b" aria-expanded={at != null} aria-controls={at ? id : undefined} onClick={toggle}>
+        {label}
+        <span className="q" aria-hidden="true">
+          ?
+        </span>
+      </button>
+      {at &&
+        createPortal(
+          <div ref={box} id={id} role="note" className="hint-p" style={{ left: at.left, top: at.top, width: HINT_WIDTH }}>
+            {children}
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
