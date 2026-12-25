@@ -227,6 +227,8 @@ export interface RawFront {
 export interface Scan {
   /** 만들어 본 후보 수 — 몫이 아니라 전체. */
   count: number;
+  /** 있을 수 있는 후보 전부의 수. 걸러 내어 계산하지 않은 것까지 센다. */
+  total: number;
   lockedOver: boolean;
   /** 조건을 통과한 후보 수 — 이 몫에서. */
   passed: number;
@@ -244,7 +246,7 @@ export function scan(preset: Preset, options: SearchOptions = {}, part: Part = {
   const slots = damageSlots(preset);
   const lockedIndex = pool.flatMap((entry, index) => (entry.locked ? [index] : []));
   const freeIndex = pool.flatMap((entry, index) => (entry.locked ? [] : [index]));
-  if (lockedIndex.length > slots.length) return { count: 0, lockedOver: true, passed: 0, main: empty(), each: [] };
+  if (lockedIndex.length > slots.length) return { count: 0, total: 0, lockedOver: true, passed: 0, main: empty(), each: [] };
 
   // 같이 가는 서포터마다 한 벌. 둘 이상이면 서포터마다의 프론티어와 전체 평균의 프론티어를 같이 세운다.
   const list = scenarios(preset, options.supports ?? defaultSupports());
@@ -273,8 +275,11 @@ export function scan(preset: Preset, options: SearchOptions = {}, part: Part = {
   const pickCount = Math.min(slots.length, pool.length);
   const beaten = options.prune === false ? null : dominators(pool, slots);
   const bundles: { picks: Pick[]; sums: Sums }[] = [];
+  // 걸러 내기 전의 각인 조합 수. 전체 후보 수를 세는 데 쓴다.
+  let sets = 0;
   for (const chosen of combos(freeIndex, pickCount - lockedIndex.length)) {
     const set = [...lockedIndex, ...chosen];
+    sets += 1;
     if (beaten && set.some((j) => beaten[j].some((i) => !set.includes(i)))) continue;
     for (const levels of levelAssignments(set.length, slots)) {
       const picks = set.map((index, order) => ({
@@ -388,6 +393,8 @@ export function scan(preset: Preset, options: SearchOptions = {}, part: Part = {
   });
   return {
     count: bundles.length * statSets.length,
+    // 걸러 낸 조합은 계산하지 않아도 프론티어에 들 수 없다 — 그래서 결과는 전부를 따진 것과 같다.
+    total: sets * levelAssignments(pickCount, slots).length * statSets.length,
     lockedOver: false,
     passed,
     main: raw(main),
@@ -415,7 +422,7 @@ function mergeFronts(parts: readonly RawFront[]): RawFront {
 
 /** 훑은 몫들을 합쳐 결과로 만든다 — 프론티어의 점마다 화면 값과 서포터마다의 손해를 잰다. */
 export function finish(preset: Preset, options: SearchOptions, scans: readonly Scan[]): SearchResult {
-  if (scans.length === 0 || scans.some((item) => item.lockedOver)) return { count: 0, passed: 0, front: [], supports: [], lockedOver: true };
+  if (scans.length === 0 || scans.some((item) => item.lockedOver)) return { count: 0, total: 0, passed: 0, front: [], supports: [], lockedOver: true };
   const list = scenarios(preset, options.supports ?? defaultSupports());
   const multi = list.length > 1 && scans.every((item) => item.each.length === list.length);
   const main = mergeFronts(scans.map((item) => item.main));
@@ -444,6 +451,7 @@ export function finish(preset: Preset, options: SearchOptions, scans: readonly S
 
   return {
     count: scans[0].count,
+    total: scans[0].total,
     passed: scans.reduce((acc, item) => acc + item.passed, 0),
     front: pointsOf(main, averageMix(list)),
     supports: multi

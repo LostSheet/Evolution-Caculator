@@ -64,6 +64,7 @@ describe('탐색과 프론티어 (SPEC 9장)', () => {
     const result = search(s1(), { prune: false });
 
     expect(result.count).toBe(771120);
+    expect(result.total).toBe(771120);
     expect(result.passed).toBe(771120);
     expect(result.front).toHaveLength(28);
 
@@ -99,6 +100,8 @@ describe('탐색과 프론티어 (SPEC 9장)', () => {
     const elapsed = performance.now() - started;
     expect(valueSet(pruned.front)).toEqual(valueSet(full.front));
     expect(pruned.count).toBeLessThan(full.count);
+    // 걸러 내도 전체 후보 수는 그대로다 — 화면에는 이 수를 적는다.
+    expect(pruned.total).toBe(771120);
     expect(elapsed).toBeLessThan(4000);
     console.log(`S1 ${pruned.count.toLocaleString()}가지(걸러 낸 뒤) · ${elapsed.toFixed(0)}ms`);
   });
@@ -167,6 +170,7 @@ describe('탐색과 프론티어 (SPEC 9장)', () => {
     const over = search(preset({ engravings: engr(S1_OWNED.slice(0, 6), 'locked') }));
     expect(over.lockedOver).toBe(true);
     expect(over.front).toHaveLength(0);
+    expect(over.total).toBe(0);
 
     // 딜 아닌 각인 둘이면 딜 각인은 셋, 칸은 단계 높은 것부터 셋(7·7·0)을 쓴다.
     const utility = search(s1({ utility: 2 }));
@@ -300,6 +304,7 @@ describe('여러 서포터', () => {
         const parts = Array.from({ length: of }, (_, index) => scan(p, options, { index, of }));
         const joined = finish(p, options, parts);
         expect(joined.count).toBe(whole.count);
+        expect(joined.total).toBe(whole.total);
         expect(joined.passed).toBe(whole.passed);
         // 값만이 아니라 후보까지 같아야 한다 — 값이 같은 후보가 여럿이면 표에서 앞선 쪽이 선다.
         const keys = (front: FrontPoint[]) => front.map((point) => `${candidateKey(point.cand)} ${point.m.hit} ${point.m.dps} ${point.loss.join(',')}`);

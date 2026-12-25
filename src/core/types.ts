@@ -144,6 +144,11 @@ export interface SupportView {
 export interface SearchResult {
   /** 만들어 본 후보 수. */
   count: number;
+  /**
+   * 있을 수 있는 후보 전부의 수 — 배분 × 펫 × 각인 조합 × 칸 배치. 걸러 내어 계산하지 않은 조합까지 센다.
+   * 걸러 낸 조합은 프론티어에 들 수 없으므로, 결과는 이 전부를 따진 것과 같다.
+   */
+  total: number;
   /** 조건을 통과한 후보 수 — 전체 평균에서. */
   passed: number;
   /** 전체 평균의 프론티어. 서포터가 하나거나 없으면 그대로 그 결과다. */

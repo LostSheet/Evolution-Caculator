@@ -227,7 +227,10 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
             >
               {ghost ? '비교선 지우기' : '비교선'}
             </button>
-            <span className="count n">{comma(result.count)}가지</span>
+            {/* 곡선은 있을 수 있는 후보 전부를 따진 결과다. 그 수를 적는다. */}
+            <span className="count">
+              전수 조사 <span className="n">{comma(result.total)}</span>가지
+            </span>
           </div>
           <Chart
             points={front.map((item) => rel(item.m))}
