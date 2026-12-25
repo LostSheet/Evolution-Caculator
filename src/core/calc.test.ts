@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate } from './calc';
 import { ENGRAVING_BY_ID, engravingValue } from './engravings';
-import { FIVE, NO_BUFFS, critLink, fixed, pick, preset, specLink, speedRows } from './fixtures';
+import { FIVE, NO_BUFFS, critLink, fixed, pick, preset, specLink, speedRows, still } from './fixtures';
 import type { Metrics } from './types';
 
 function close(actual: Metrics, expected: Partial<Metrics>) {
@@ -98,6 +98,48 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
       expect(at(swift, specLink(150, 1000, null, 'crit')).linked).toBeCloseTo(1 + 0.0015 * 1676, 9);
       expect(at(swift, specLink(150, 1000)).linked).toBeCloseTo(1 + 0.0015 * 76, 9);
     }
+  });
+
+  it('쿨감을 타지 않는 딜 — 그 몫은 쿨이 줄어도 빨라지지 않는다', () => {
+    const at = (swift: number, ...rows: ReturnType<typeof fixed>[]) =>
+      evaluate(preset({ rows }), { points: { crit: 16, spec: 0, swift, prow: 16 - swift }, pet: 'none' as const, picks: [] });
+    /** 시간으로 잰 딜 가운데 쿨감을 타지 않는 몫. */
+    const timeShare = (m: Metrics) => {
+      const speed = m.dps / m.hit;
+      const paced = (speed - 1) / (1 / m.cdRemain - 1);
+      return (1 - paced) / speed;
+    };
+
+    for (const swift of [0, 8, 16]) {
+      const plain = at(swift);
+      // 꺼져 있으면 전과 같다: DPS = 한 방 ÷ 남은 쿨.
+      expect(plain.dps).toBeCloseTo(plain.hit / plain.cdRemain, 9);
+      // 전체가 쿨감을 타지 않으면 DPS는 한 방 그대로다.
+      const all = at(swift, still(specLink(0, 1000, null, 'swift')));
+      expect(all.hit).toBeCloseTo(plain.hit, 9);
+      expect(all.dps).toBeCloseTo(all.hit, 9);
+      // 절반(쿨감 0%에서 잰 비중)이면 절반만 빨라진다. 한 방은 그대로다.
+      const half = at(swift, still(specLink(0, 1000, 50, 'swift')));
+      expect(half.hit).toBeCloseTo(plain.hit, 9);
+      expect(half.dps).toBeCloseTo(half.hit * (0.5 / half.cdRemain + 0.5), 9);
+    }
+
+    // 잰 비중은 시간으로 잰 것이다. 쿨감 20%에서 60%로 쟀다면, 같은 쿨감으로 다시 쟀을 때 60%가 나와야 한다.
+    // 신속 8 · 펫 없음이면 신속 수치는 876이다.
+    const measured = at(8);
+    const cooldown = measured.cooldown;
+    expect(timeShare(at(8, still(specLink(0, 1000, 60, 'swift'), cooldown)))).toBeCloseTo(0.6, 9);
+    // 신속에 비례하는 보너스가 같이 걸려도 마찬가지다(기준 수치가 잰 때의 신속).
+    expect(timeShare(at(8, still(specLink(131.4, 876, 60, 'swift'), cooldown)))).toBeCloseTo(0.6, 9);
+    // 신속이 달라지면 그 딜의 몫도 달라진다 — 보너스가 커지는 만큼 늘고, 남들이 빨라지는 만큼 준다.
+    const low = timeShare(at(0, still(specLink(131.4, 876, 60, 'swift'), cooldown)));
+    const high = timeShare(at(16, still(specLink(131.4, 876, 60, 'swift'), cooldown)));
+    expect(low).toBeLessThan(0.6);
+    expect(high).toBeGreaterThan(0.6);
+
+    // 치적 연동 줄에서도 같다.
+    const crit = at(8, still(critLink(0, 50, 100)));
+    expect(crit.dps).toBeCloseTo(crit.hit * (0.5 / crit.cdRemain + 0.5), 9);
   });
 
   it('항상 치명타 — 그 줄이 걸리는 스킬은 치적과 관계없이 터진다', () => {

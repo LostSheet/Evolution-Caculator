@@ -109,10 +109,10 @@ type FixedTarget = 'critRate' | 'critDamage' | 'critHit' // 치명타 적중률 
 
 type Row =
   | { id: string; kind: 'fixed'; on: boolean; label: string; target: FixedTarget; value: number }
-  | { id: string; kind: 'crit';  on: boolean; label: string; bonus: number; share: number | null; atCrit: number; always: boolean }
+  | { id: string; kind: 'crit';  on: boolean; label: string; bonus: number; share: number | null; atCrit: number; always: boolean; noCooldown: boolean; atCooldown: number }
   | { id: string; kind: 'speed'; on: boolean; label: string; source: 'atkSpeed' | 'moveSpeed'; ratio: number;
       target: 'critRate' | 'critDamage' | 'dealt' }
-  | { id: string; kind: 'spec';  on: boolean; label: string; stat: Stat; bonus: number; atSpec: number; share: number | null };
+  | { id: string; kind: 'spec';  on: boolean; label: string; stat: Stat; bonus: number; atSpec: number; share: number | null; noCooldown: boolean; atCooldown: number };
 
 type Role = 'candidate' | 'locked' | 'excluded';          // 후보 · 고정 · 제외
 interface EngravingSetting { book: number; role: Role; share: number }   // 유물 단계 0~4 · 역할 · 비중 %
@@ -228,12 +228,16 @@ interface Preset {
 | 종류 | 줄의 모양 |
 |---|---|
 | 고정 수치 | `[대상 ▾]` `+[값]%` — 대상: 치명타 적중률 · 치명타 피해 · 치명타 시 피해 · 공격 속도 · 이동 속도 · 공격·이동 속도 · 공격력 |
-| 치적 연동 | `치적 100%일 때 주는 피해 +[값]%` · `[전체 ｜ 일부]` · 일부면 `치적 [값]%에서 딜 비중 [값]%` · 체크 `항상 치명타` |
+| 치적 연동 | `치적 100%일 때 주는 피해 +[값]%` · `[전체 ｜ 일부]` · 일부면 `치적 [값]%에서 딜 비중 [값]%` · 체크 `항상 치명타` · 체크 `쿨감을 타지 않음` |
 | 속도 연동 | `[공격 속도 ｜ 이동 속도] 증가량의 [값]%` → `[치명타 적중률 ｜ 치명타 피해 ｜ 주는 피해]` |
-| 특성 연동 | `[치명 ｜ 특화 ｜ 신속 ｜ 기량 ▾] [값]일 때 주는 피해 +[값]%` · `[전체 ｜ 일부]` · 일부면 `그때 딜 비중 [값]%` |
+| 특성 연동 | `[치명 ｜ 특화 ｜ 신속 ｜ 기량 ▾] [값]일 때 주는 피해 +[값]%` · `[전체 ｜ 일부]` · 일부면 `그때 딜 비중 [값]%` · 체크 `쿨감을 타지 않음` |
 
 값은 소수 허용, 음수 허용(고정 줄만). 빈 칸은 0으로 읽는다. 새 줄의 기본값:
 치적 연동은 전체 · `atCrit` 100 · `always` 꺼짐, 특성 연동은 특화 · 전체 · `atSpec` 1676.
+`쿨감을 타지 않음`은 그 줄이 걸리는 딜이 쿨이 줄어도 더 자주 나가지 않는다는 뜻이다(오래 남아 알아서 때리는 소환수,
+쿨감이 안 먹는 스킬). 켜고 범위가 일부면 `쿨감 [값]%에서 잰 비중` 칸이 붙는다 — 딜 비중을 잰 때의 쿨감이다.
+보너스 없이 "딜의 몇 %는 쿨감을 안 탄다"만 적으려면 보너스 0인 연동 줄에 이 체크를 켠다.
+저장된 줄에 값이 없으면 꺼짐 · 0으로 읽는다.
 특성 연동은 고른 특성의 수치에 비례하는 피해다 — "신속 1당 주는 피해 +0.15%"라면 `신속 1000일 때 +150%`로 적는다.
 종류 이름(`spec`)과 `atSpec`은 특화만 받던 때의 것이고, 저장된 줄에 `stat`이 없으면 특화로 읽는다.
 `항상 치명타`는 그 줄이 걸리는 스킬이 치명타 적중률과 관계없이 늘 터진다는 뜻이다(예: 치적 1%당 주는 피해가 오르는 대신
@@ -431,17 +435,23 @@ interface Preset {
      `g = lift × (1 + b)`, `lift = critExpect(max(c, 1), m, k) ÷ critExpect(c, m, k)`.
      `critExpect`는 5번의 식이다. 늘 치명타여도 100%를 넘긴 몫의 다중 치명타는 평소처럼 붙는다고 본다.
      치적이 100% 이상이면 `lift = 1`이라 체크가 있으나 없으나 같다.
-   - 전체(`share == null`): `linked ×= g`
+   - 전체(`share == null`): `linked ×= g`, 몫 `w = 1`
    - 일부: 잰 때의 배수 `g0`로 딜 비중에서 효과를 걷어낸 몫 `w`를 구해 쓴다.
      - 치적 연동: `b0 = bonus × min(atCrit, 100) / 100 / 100`, `g0 = lift0 × (1 + b0)`.
        `lift0`는 `always`일 때만 1이 아니고, 치적 `atCrit` · 치명타 피해 `m0 = max(200 + 고정 줄과 버프의 critDamage, 100) / 100` ·
        `k0 = (1 + 고정 줄의 critHit / 100) × 시너지 배수`로 잰다(잰 때의 각인 · 속도 연동은 모르므로 뺀다).
      - 특성 연동: `g0 = 1 + bonus / 100`
-     - `s = share / 100`, `w = (s / g0) / (1 − s + s / g0)`
+     - `s = share / 100`. **`noCooldown`이면 먼저 한 방 기준의 비중으로 바꾼다**: 전투에서 잰 비중은 시간으로 잰 것이고,
+       쿨감을 타지 않는 딜은 남들이 더 자주 때리는 동안 제자리라 작게 잡힌다. 잰 때의 남은 쿨
+       `c0 = 1 − atCooldown / 100`으로 `s ← s ÷ (s + c0 × (1 − s))`.
+     - `w = (s / g0) / (1 − s + s / g0)`
      - `linked ×= 1 + w × (g − 1)`
+   - **쿨감을 타는 몫 `paced`.** 1에서 시작해, `noCooldown`인 줄마다 그 딜이 효과까지 받은 뒤 차지하는 비중을 덜어 낸다:
+     `paced ×= 1 − w × g ÷ (1 + w × (g − 1))`. 전체에 걸린 줄이면 0이 된다.
 8. **공격력.** `attack = 1 + attackPower합 / 100`
 9. **한 방.** `hit = critFactor × dealt × attack × linked`
-10. **DPS.** `cdRemain = (1 − stat.swift × CDR_PER_SWIFT / 100) × (1 − cooldown합 / 100)`, `dps = hit / cdRemain`
+10. **DPS.** `cdRemain = (1 − stat.swift × CDR_PER_SWIFT / 100) × (1 − cooldown합 / 100)`, `dps = hit × (paced / cdRemain + (1 − paced))`
+    — 쿨감을 타는 몫만 쿨감만큼 빨라진다. `noCooldown`인 줄이 없으면 `paced = 1`이라 `hit / cdRemain`이다.
     화면의 쿨감은 `(1 − cdRemain) × 100`.
 
 공격 속도는 딜에 곱하지 않는다. 그래서 질량 증가의 공속 −10%는 숫자에 손해로 잡히지 않는다 —
@@ -677,6 +687,16 @@ F는 에테르 포식자의 중첩당 0.03 · 0.05 · 0.08 · 0.10 · 0.13 · 0.
 - 일부(그때 딜 비중 60%) → `linked = 1 + w × 0.0015 × 신속`, `w = (0.6 ÷ 2.5) ÷ (1 − 0.6 + 0.6 ÷ 2.5)`
 - 특성을 기량으로 바꾸면 기량 수치를, 치명으로 바꾸면 치명 수치(1676)를, 특화면 특화 수치(76)를 따라간다.
 
+**V7 — 쿨감을 타지 않는 딜.** 배분 치16 · 신속 s · 기량 16−s(s = 0, 8, 16) · 펫 없음 · 각인 없음. 줄은 보너스 0인 특성 연동(신속 · 기준 1000).
+
+- 체크가 꺼져 있으면 `dps = hit ÷ cdRemain`.
+- 전체 · 체크 → 한 방은 그대로, `dps = hit`.
+- 일부(딜 비중 50%, 쿨감 0%에서 잰 비중) · 체크 → 한 방은 그대로, `dps = hit × (0.5 ÷ cdRemain + 0.5)`.
+- s = 8에서의 쿨감을 `atCooldown`에 넣고 딜 비중 60%로 적으면, 그 후보에서 시간으로 다시 잰 비중
+  `(1 − paced) ÷ (dps ÷ hit)`이 60%로 돌아온다. 보너스를 `신속 876일 때 +131.4%`로 바꿔도 같다.
+  같은 줄로 s = 0에서는 60%보다 작고 s = 16에서는 크다.
+- 치적 연동 줄에서도 같다(보너스 0 · 일부 50% · 체크 → `dps = hit × (0.5 ÷ cdRemain + 0.5)`).
+
 **V5 — 항상 치명타.** 줄: 치명타 피해 −60. 배분 치8 신0 기16 · 펫 없음 · 각인 없음. 이때 치명타 피해 배수 `m = 1.4`,
 치적 `c`는 0.2~0.5 사이다. 아래는 이 줄만 있을 때의 한 방 대비 배수다(`lift = m ÷ (1 + c(m − 1))`).
 
@@ -772,8 +792,9 @@ S1은 탐색을 검산하려고 만든 프리셋이지 실제 캐릭터가 아�
 
 - 일부 스킬 연동 줄은 한 방 쪽은 식 그대로이고 DPS 쪽은 근사다 — 쿨감이 그 스킬과 나머지를 똑같이
   빠르게 한다고 본다.
-- **쿨감을 타지 않는 딜을 따로 다루지 못한다.** DPS는 모든 딜이 쿨감만큼 빨라진다고 본다. 오래 남아 알아서 때리는
-  소환수처럼 쿨타임과 무관한 딜의 비중이 크면 신속의 DPS 쪽 값이 높게 나온다.
+- 쿨감을 타지 않는 딜은 연동 줄의 체크로 받는다. 그런 줄이 여럿이면 서로 다른 스킬이라고 보고 몫을 곱해 덜어 낸다.
+  고른 점의 `시전 기회` · `본전 시전`은 쿨감을 타는 스킬의 것이다 — 쿨감을 타지 않는 딜이 있으면
+  "DPS = 한 방 ÷ 남은 쿨"이 성립하지 않으므로, 쿨딜비와 나란히 놓고 읽을 때 그만큼 어긋난다.
 - 특성 연동(특화)은 피해 계수만 센다. 특화로 아이덴티티 수급이 빨라지는 몫은 못 센다 — 그런 직업은
   특화 포인트 범위를 한 값으로 묶어 쓴다.
 - 대가 각인은 "주는 피해 + 방향 성공 시 추가 피해 × 비중"을 한 수치로 더해 센다.

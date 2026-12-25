@@ -46,6 +46,8 @@ interface LinkedRow {
   stat: 0 | 1 | 2 | 3;
   /** 치적 연동만 — 이 줄이 걸리는 스킬은 늘 치명타다. */
   always: boolean;
+  /** 이 줄이 걸리는 딜은 쿨감으로 빨라지지 않는다. */
+  still: boolean;
 }
 
 export interface Compiled {
@@ -124,6 +126,20 @@ function alwaysLift(c: number, m: number, k: number): number {
   return normal > 0 ? critExpect(Math.max(c, 1), m, k) / normal : 1;
 }
 
+/**
+ * 잰 딜 비중(%)을 한 방 기준의 비중으로 바꾼다.
+ *
+ * 전투에서 잰 비중은 시간으로 잰 것이다. 쿨감을 타지 않는 딜은 남들이 쿨감만큼 더 자주 때리는 동안 제자리라,
+ * 잰 비중이 한 방 기준의 비중보다 작게 나온다. 잰 때의 남은 쿨 c로 되돌린다: f = s ÷ (s + c(1 − s)).
+ */
+function perCycle(sharePercent: number, row: { noCooldown?: boolean; atCooldown?: number }): number {
+  if (row.noCooldown !== true) return sharePercent;
+  const s = clamp(num(sharePercent), 0, 100) / 100;
+  const c = 1 - clamp(num(row.atCooldown), 0, 99) / 100;
+  const total = s + c * (1 - s);
+  return total > 0 ? (s / total) * 100 : 0;
+}
+
 /** 프리셋의 효과 줄을 계산하기 좋은 꼴로 편다. 끈 줄은 버린다. */
 export function compile(preset: Preset): Compiled {
   const fixed = emptySums();
@@ -163,7 +179,8 @@ export function compile(preset: Preset): Compiled {
       // 기준 특화가 0이면 나눌 수 없다. 그 줄은 없는 것으로 친다.
       if (!(atSpec > 0)) continue;
       const stat = row.stat === 'crit' ? 0 : row.stat === 'swift' ? 2 : row.stat === 'prow' ? 3 : 1;
-      specRows.push({ bonus, weight: row.share == null ? 1 : shareWeight(row.share, bonus / 100), atSpec, stat, always: false });
+      const weight = row.share == null ? 1 : shareWeight(perCycle(row.share, row), bonus / 100);
+      specRows.push({ bonus, weight, atSpec, stat, always: false, still: row.noCooldown === true });
     }
   }
   // 치적 연동. 일부 스킬이면 잰 딜 비중에서 이 줄의 효과를 걷어낸다 — 잰 때 그 스킬들은 이미 보너스를 받고 있었고,
@@ -178,9 +195,9 @@ export function compile(preset: Preset): Compiled {
       const at = Math.max(num(row.atCrit), 0);
       const b0 = (bonus * Math.min(at, 100)) / 100 / 100;
       const lift0 = always ? alwaysLift(at / 100, m0, k0) : 1;
-      weight = shareWeight(row.share, lift0 * (1 + b0) - 1);
+      weight = shareWeight(perCycle(row.share, row), lift0 * (1 + b0) - 1);
     }
-    critRows.push({ bonus, weight, atSpec: 0, stat: 1, always });
+    critRows.push({ bonus, weight, atSpec: 0, stat: 1, always, still: row.noCooldown === true });
   }
   return { fixed, synergyK, speedRows, critRows, specRows };
 }
@@ -249,6 +266,8 @@ export function core(
   dealt *= 1 + (moveCapped * (fixed.raid + engr.raid)) / 10000;
 
   let linked = 1;
+  // 쿨감을 타는 딜의 몫. 쿨감을 타지 않는 줄이 자기 몫(효과까지 받은 뒤의 비중)만큼 덜어 낸다.
+  let paced = 1;
   const critRows = rows.critRows;
   if (critRows.length > 0) {
     const reach = Math.min(rate, 100) / 100;
@@ -257,14 +276,19 @@ export function core(
     for (let i = 0; i < critRows.length; i += 1) {
       const row = critRows[i];
       const gain = (row.always ? lift : 1) * (1 + (row.bonus * reach) / 100) - 1;
-      linked *= 1 + row.weight * gain;
+      const factor = 1 + row.weight * gain;
+      linked *= factor;
+      if (row.still && factor > 0) paced *= 1 - (row.weight * (1 + gain)) / factor;
     }
   }
   const specRows = rows.specRows;
   for (let i = 0; i < specRows.length; i += 1) {
     const row = specRows[i];
     const value = row.stat === 0 ? crit : row.stat === 2 ? swift : row.stat === 3 ? prow : spec;
-    linked *= 1 + (row.weight * row.bonus * value) / row.atSpec / 100;
+    const gain = (row.bonus * value) / row.atSpec / 100;
+    const factor = 1 + row.weight * gain;
+    linked *= factor;
+    if (row.still && factor > 0) paced *= 1 - (row.weight * (1 + gain)) / factor;
   }
 
   const attack = 1 + (fixed.attackPower + engr.attackPower) / 100;
@@ -285,7 +309,8 @@ export function core(
   out.linked = linked;
   out.hit = hit;
   out.cdRemain = cdRemain;
-  out.dps = cdRemain > 0 ? hit / cdRemain : 0;
+  // 쿨감을 타는 몫만 쿨감만큼 빨라진다. 나머지는 쿨이 얼마든 제 속도다.
+  out.dps = cdRemain > 0 ? hit * (paced / cdRemain + (1 - paced)) : 0;
   out.cooldown = (1 - cdRemain) * 100;
 }
 

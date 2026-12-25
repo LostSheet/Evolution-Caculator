@@ -16,10 +16,11 @@ export type SpeedTarget = 'critRate' | 'critDamage' | 'dealt';
 export type Row =
   | { id: string; kind: 'fixed'; on: boolean; label: string; target: FixedTarget; value: number }
   // always — 이 줄이 걸리는 스킬은 치명타 적중률과 관계없이 늘 치명타다.
-  | { id: string; kind: 'crit'; on: boolean; label: string; bonus: number; share: number | null; atCrit: number; always: boolean }
+  // noCooldown — 이 줄이 걸리는 딜은 쿨감으로 빨라지지 않는다(오래 남는 소환수 등). atCooldown은 딜 비중을 잰 때의 쿨감 %.
+  | { id: string; kind: 'crit'; on: boolean; label: string; bonus: number; share: number | null; atCrit: number; always: boolean; noCooldown: boolean; atCooldown: number }
   | { id: string; kind: 'speed'; on: boolean; label: string; source: SpeedSource; ratio: number; target: SpeedTarget }
   // 특성 연동. 종류 이름은 처음에 특화만 받던 때의 것이다 — stat이 따라갈 특성이고, atSpec은 그 특성의 기준 수치다.
-  | { id: string; kind: 'spec'; on: boolean; label: string; stat: Stat; bonus: number; atSpec: number; share: number | null };
+  | { id: string; kind: 'spec'; on: boolean; label: string; stat: Stat; bonus: number; atSpec: number; share: number | null; noCooldown: boolean; atCooldown: number };
 
 export type Role = 'candidate' | 'locked' | 'excluded';
 

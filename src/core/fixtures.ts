@@ -10,7 +10,7 @@ export const fixed = (target: Extract<Row, { kind: 'fixed' }>['target'], value: 
   id: rowId(), kind: 'fixed', on: true, label: '', target, value,
 });
 export const critLink = (bonus: number, share: number | null = null, atCrit = 100, always = false): Row => ({
-  id: rowId(), kind: 'crit', on: true, label: '', bonus, share, atCrit, always,
+  id: rowId(), kind: 'crit', on: true, label: '', bonus, share, atCrit, always, noCooldown: false, atCooldown: 0,
 });
 export const speedLink = (
   source: Extract<Row, { kind: 'speed' }>['source'],
@@ -18,8 +18,10 @@ export const speedLink = (
   target: Extract<Row, { kind: 'speed' }>['target'],
 ): Row => ({ id: rowId(), kind: 'speed', on: true, label: '', source, ratio, target });
 export const specLink = (bonus: number, atSpec: number, share: number | null = null, stat: Stat = 'spec'): Row => ({
-  id: rowId(), kind: 'spec', on: true, label: '', stat, bonus, atSpec, share,
+  id: rowId(), kind: 'spec', on: true, label: '', stat, bonus, atSpec, share, noCooldown: false, atCooldown: 0,
 });
+/** 그 줄이 걸리는 딜이 쿨감을 타지 않게 한다. atCooldown은 딜 비중을 잰 때의 쿨감 %. */
+export const still = <T extends Row>(row: T, atCooldown = 0): T => ({ ...row, noCooldown: true, atCooldown });
 
 /** 검산값은 버프 없이 잰 것이다. 기본 프리셋의 만찬 · 서포터는 꺼 둔다. */
 export const NO_BUFFS: Buffs = { feast: 0, support: 'none', synergyCount: { critRate: 0, critHit: 0 } };

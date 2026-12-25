@@ -81,9 +81,30 @@ const num = (value: number | null): number => value ?? 0;
 function newRow(kind: Row['kind']): Row {
   const head = { id: newId(), on: true, label: '' };
   if (kind === 'fixed') return { ...head, kind, target: 'critRate', value: 0 };
-  if (kind === 'crit') return { ...head, kind, bonus: 0, share: null, atCrit: 100, always: false };
+  if (kind === 'crit') return { ...head, kind, bonus: 0, share: null, atCrit: 100, always: false, noCooldown: false, atCooldown: 0 };
   if (kind === 'speed') return { ...head, kind, source: 'atkSpeed', ratio: 0, target: 'critDamage' };
-  return { ...head, kind, stat: 'spec', bonus: 0, atSpec: 1676, share: null };
+  return { ...head, kind, stat: 'spec', bonus: 0, atSpec: 1676, share: null, noCooldown: false, atCooldown: 0 };
+}
+
+type LinkRow = Extract<Row, { kind: 'crit' | 'spec' }>;
+
+/**
+ * 연동 줄의 '쿨감을 타지 않음'. 오래 남아 알아서 때리는 소환수처럼, 쿨이 줄어도 더 자주 나가지 않는 딜이다.
+ * 일부 스킬이면 딜 비중을 잰 때의 쿨감도 받는다 — 전투에서 잰 비중은 시간으로 잰 것이라, 그걸로 되돌려야 한다.
+ */
+function Pace({ row, change }: { row: LinkRow; change: (next: Row) => void }) {
+  return (
+    <>
+      <Check label="쿨감을 타지 않음" on={row.noCooldown} onChange={(noCooldown) => change({ ...row, noCooldown })} />
+      {row.noCooldown && row.share != null && (
+        <>
+          <span>쿨감</span>
+          <NumInput label="잰 때의 쿨감" value={row.atCooldown} min={0} max={99} onChange={(atCooldown) => change({ ...row, atCooldown: num(atCooldown) })} />
+          <span>%에서 잰 비중</span>
+        </>
+      )}
+    </>
+  );
 }
 
 function RowFields({ row, change }: { row: Row; change: (next: Row) => void }) {
@@ -130,6 +151,7 @@ function RowFields({ row, change }: { row: Row; change: (next: Row) => void }) {
         )}
         <div className="row-f sub">
           <Check label="항상 치명타" on={row.always} onChange={(always) => change({ ...row, always })} />
+          <Pace row={row} change={change} />
         </div>
       </>
     );
@@ -151,6 +173,9 @@ function RowFields({ row, change }: { row: Row; change: (next: Row) => void }) {
           <span>%</span>
         </div>
       )}
+      <div className="row-f sub">
+        <Pace row={row} change={change} />
+      </div>
     </>
   );
 }

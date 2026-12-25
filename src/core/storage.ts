@@ -93,6 +93,12 @@ const nullable = (value: unknown): number | null =>
 const text = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback);
 const isStat = (value: unknown): value is Stat => STATS.includes(value as Stat);
 
+/** 연동 줄의 '쿨감을 타지 않음'. 옛 꼴에는 없다 — 꺼진 것으로 읽는다. */
+const pace = (raw: Record<string, unknown>) => ({
+  noCooldown: raw.noCooldown === true,
+  atCooldown: Math.min(99, Math.max(0, finite(raw.atCooldown, 0))),
+});
+
 function sanitizeRow(raw: unknown): Row | null {
   if (!isObject(raw)) return null;
   const head = { id: text(raw.id) || newId(), on: raw.on !== false, label: text(raw.label) };
@@ -102,7 +108,7 @@ function sanitizeRow(raw: unknown): Row | null {
     return { ...head, kind: 'fixed', target, value: finite(raw.value, 0) };
   }
   if (raw.kind === 'crit') {
-    return { ...head, kind: 'crit', bonus: finite(raw.bonus, 0), share: nullable(raw.share), atCrit: finite(raw.atCrit, 100), always: raw.always === true };
+    return { ...head, kind: 'crit', bonus: finite(raw.bonus, 0), share: nullable(raw.share), atCrit: finite(raw.atCrit, 100), always: raw.always === true, ...pace(raw) };
   }
   if (raw.kind === 'speed') {
     const targets = ['critRate', 'critDamage', 'dealt'] as const;
@@ -117,7 +123,7 @@ function sanitizeRow(raw: unknown): Row | null {
   if (raw.kind === 'spec') {
     // 옛 꼴에는 특성이 없다 — 특화만 받았다.
     const stat = isStat(raw.stat) ? raw.stat : 'spec';
-    return { ...head, kind: 'spec', stat, bonus: finite(raw.bonus, 0), atSpec: finite(raw.atSpec, 1676), share: nullable(raw.share) };
+    return { ...head, kind: 'spec', stat, bonus: finite(raw.bonus, 0), atSpec: finite(raw.atSpec, 1676), share: nullable(raw.share), ...pace(raw) };
   }
   return null;
 }
