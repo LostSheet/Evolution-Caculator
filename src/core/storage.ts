@@ -1,6 +1,6 @@
 // 프리셋 저장 — SPEC.md 3장. 브라우저 localStorage 한 칸에 전부 든다.
 import { BOOK_MAX, CRIT_HIT_SYNERGY, CRIT_SYNERGY, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, SYNERGY_MAX } from './constants';
-import { ENGRAVINGS, defaultSetting, hasShare } from './engravings';
+import { ENGRAVINGS, canBeCandidate, defaultSetting, hasShare, type EngravingDef } from './engravings';
 import type { EngravingSetting, Preset, Role, Row, Slots, Stat } from './types';
 
 const KEY = 'arkcalc.v3';
@@ -51,7 +51,7 @@ export function withBooks(preset: Preset, books: Readonly<Record<string, number>
     const book = books[def.id] ?? 0;
     // 아무것도 안 건드린 각인은 비워 둔다 — 없으면 기본값으로 읽는다.
     if (!own && book === 0) continue;
-    engravings[def.id] = { ...(own ?? defaultSetting()), book };
+    engravings[def.id] = { ...(own ?? defaultSetting(def)), book };
   }
   return { ...preset, engravings };
 }
@@ -128,7 +128,11 @@ function sanitizeRow(raw: unknown): Row | null {
   return null;
 }
 
-const asRole = (value: unknown): Role => (value === 'locked' || value === 'excluded' ? value : 'candidate');
+/** 저장된 역할을 읽는다. 후보로 둘 수 없는 각인(기타 묶음)에 후보가 적혀 있으면 제외로 옮긴다. */
+const asRole = (value: unknown, def: EngravingDef): Role => {
+  if (value === 'locked' || value === 'excluded') return value;
+  return canBeCandidate(def) ? 'candidate' : 'excluded';
+};
 
 function sanitizeEngravings(raw: Record<string, unknown>): Record<string, EngravingSetting> {
   const out: Record<string, EngravingSetting> = {};
@@ -146,7 +150,7 @@ function sanitizeEngravings(raw: Record<string, unknown>): Record<string, Engrav
         continue;
       }
       const share = def.id === 'mp-efficiency-increase' ? finite(raw.manaShare, 100) : 100;
-      out[def.id] = { book: int(item.book, 0, BOOK_MAX, BOOK_MAX), role: asRole(item.role), share: hasShare(def) ? share : 0 };
+      out[def.id] = { book: int(item.book, 0, BOOK_MAX, BOOK_MAX), role: asRole(item.role, def), share: hasShare(def) ? share : 0 };
     }
     return out;
   }
@@ -156,7 +160,7 @@ function sanitizeEngravings(raw: Record<string, unknown>): Record<string, Engrav
     if (!isObject(item)) continue;
     out[def.id] = {
       book: int(item.book, 0, BOOK_MAX, 0),
-      role: asRole(item.role),
+      role: asRole(item.role, def),
       share: Math.min(100, Math.max(0, finite(item.share, 0))),
     };
   }

@@ -1,5 +1,5 @@
 import { BOOK_MAX, CRIT_HIT_SYNERGY, CRIT_SYNERGY, POINT_MAX, SLOT_COUNT, SLOT_MAX, STATS, STAT_LABEL, SUPPORTERS, SYNERGY_MAX } from '../core/constants';
-import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, hasShare, isUsable, settingOf } from '../core/engravings';
+import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, canBeCandidate, hasShare, isUsable, settingOf } from '../core/engravings';
 import { damageSlots } from '../core/search';
 import { newId } from '../core/storage';
 import type { Buffs, EngravingSetting, FixedTarget, Pet, Preset, Role, Row, Slots, SpeedSource, SpeedTarget, Stat, Supporter } from '../core/types';
@@ -72,6 +72,8 @@ const ROLES: readonly { value: Role; label: string }[] = [
   { value: 'locked', label: '고정' },
   { value: 'excluded', label: '제외' },
 ];
+/** 기타 묶음의 각인은 후보가 없다 — 고정 아니면 제외. */
+const ROLES_FIXED_ONLY = ROLES.filter((item) => item.value !== 'candidate');
 
 /** 일부로 바꿀 때 처음 적혀 있는 딜 비중. 0이면 줄이 아무 일도 안 해서 헷갈린다. */
 const FIRST_SHARE = 30;
@@ -387,7 +389,12 @@ export function Setup({
                       )}
                     </td>
                     <td>
-                      <Seg label={`${item.name} 역할`} value={setting.role} options={ROLES} onChange={(role) => setEngraving(item.id, { role })} />
+                      <Seg
+                        label={`${item.name} 역할`}
+                        value={setting.role}
+                        options={canBeCandidate(item) ? ROLES : ROLES_FIXED_ONLY}
+                        onChange={(role) => setEngraving(item.id, { role })}
+                      />
                     </td>
                   </tr>
                 );

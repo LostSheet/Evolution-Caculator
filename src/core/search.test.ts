@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bundle, compile, core, emptyMetrics, statValue } from './calc';
-import { ENGRAVINGS, engravingShort } from './engravings';
+import { ENGRAVINGS, engravingShort, settingOf } from './engravings';
 import { engr, preset, speedRows } from './fixtures';
 import { damageSlots, engravingPool, enumerateAllocs, levelAssignments, petOptions, search } from './search';
 import type { EngravingSetting, FrontPoint, Preset } from './types';
@@ -182,5 +182,23 @@ describe('탐색과 프론티어 (SPEC 9장)', () => {
       'precise-dagger': { book: 0, role: 'locked' as const, share: 0 } };
     const locked = search(preset({ rows: speedRows(), engravings }));
     expect(locked.front.every((point) => point.cand.picks.some((pick) => pick.id === 'precise-dagger'))).toBe(true);
+  });
+
+  it('기타 묶음(마나의 흐름)은 후보로 탐색하지 않고, 고정했을 때만 든다', () => {
+    // 아무것도 안 적은 프리셋에서 상시 각인은 후보, 마나의 흐름은 제외다.
+    expect(settingOf({}, 'grudge').role).toBe('candidate');
+    expect(settingOf({}, 'magick-stream').role).toBe('excluded');
+
+    // 후보라고 적혀 있어도 탐색에 넣지 않는다.
+    const asCandidate = engr(['grudge', 'adrenaline', 'magick-stream']);
+    expect(engravingPool(preset({ engravings: asCandidate })).map((item) => item.id)).toEqual(['grudge', 'adrenaline']);
+
+    // 고정하면 든다 — 쿨감이 붙는다(유물 4단계 10%).
+    const fixed = { ...asCandidate, 'magick-stream': { book: 4, role: 'locked' as const, share: 0 } };
+    const without = search(preset({ engravings: asCandidate }));
+    const withIt = search(preset({ engravings: fixed }));
+    expect(withIt.front.every((point) => point.cand.picks.some((pick) => pick.id === 'magick-stream'))).toBe(true);
+    const fastest = (list: FrontPoint[]) => list[list.length - 1].m;
+    expect(fastest(withIt.front).cdRemain).toBeCloseTo(fastest(without.front).cdRemain * 0.9, 9);
   });
 });

@@ -39,8 +39,11 @@ export interface EngravingEffect {
   condAdd?: number;
 }
 
-/** 상시 · 스킬 조건 · 방향 조건 · 상태 조건. 뒤의 셋은 비중 칸이 있다. */
-export type EngravingGroup = 'always' | 'skill' | 'direction' | 'state';
+/**
+ * 상시 · 스킬 조건 · 방향 조건 · 상태 조건 · 기타. 가운데 셋은 비중 칸이 있다.
+ * 기타는 딜 각인으로 치지 않는 것이다 — 후보로 탐색하지 않고, 사용자가 고정했을 때만 계산에 든다.
+ */
+export type EngravingGroup = 'always' | 'skill' | 'direction' | 'state' | 'other';
 
 export interface EngravingDef {
   id: string;
@@ -50,7 +53,7 @@ export interface EngravingDef {
   effects: EngravingEffect[];
 }
 
-export const GROUP_ORDER: readonly EngravingGroup[] = ['always', 'skill', 'direction', 'state'];
+export const GROUP_ORDER: readonly EngravingGroup[] = ['always', 'skill', 'direction', 'state', 'other'];
 
 /** 묶음 이름과, 비중 칸에 적는 것. */
 export const GROUP_LABEL: Record<EngravingGroup, { name: string; share: string }> = {
@@ -58,6 +61,7 @@ export const GROUP_LABEL: Record<EngravingGroup, { name: string; share: string }
   skill: { name: '스킬 조건', share: '그 스킬의 딜 비중' },
   direction: { name: '방향 조건', share: '그 방향의 딜 비중' },
   state: { name: '상태 조건', share: '유지율' },
+  other: { name: '기타', share: '고정으로만' },
 };
 
 const NONE: readonly number[] = [];
@@ -99,7 +103,6 @@ export const ENGRAVINGS: readonly EngravingDef[] = [
   def('precise-dagger', '정밀 단도', '정단', 'always', [fx('critRate', 18, 21, SLOT_075), fx('critDamage', -6, -6)]),
   def('ether-predator', '에테르 포식자', '에포', 'always', [fx('attackPower', 12.6, 16.2, SLOT_ETHER)]),
   def('spirit-absorption', '정기 흡수', '정흡', 'always', [fx('bothSpeed', 13, 16, SLOT_075)]),
-  def('magick-stream', '마나의 흐름', '마흐', 'always', [fx('cooldown', 7, 10)]),
 
   def('mp-efficiency-increase', '마나 효율 증가', '마효', 'skill', partial(13, 16)),
   def('super-charge', '슈퍼 차지', '슈차', 'skill', partial(18, 21)),
@@ -115,22 +118,30 @@ export const ENGRAVINGS: readonly EngravingDef[] = [
   def('barricade', '바리케이드', '바리', 'state', partial(14, 17)),
   // 이동기를 쓴 뒤 5초 동안만 붙는다 — 어떤 스킬이냐가 아니라 그 상태를 얼마나 유지하느냐다.
   def('propulsion', '추진력', '추진', 'state', partial(14, 17)),
+
+  // 쿨감 각인. 딜 각인으로 치지 않아 후보에 넣지 않는다 — 쓰는 직업은 고정해서 본다.
+  def('magick-stream', '마나의 흐름', '마흐', 'other', [fx('cooldown', 7, 10)]),
 ];
 
 export const ENGRAVING_BY_ID: ReadonlyMap<string, EngravingDef> = new Map(ENGRAVINGS.map((e) => [e.id, e]));
 
 /** 비중 칸이 있는 각인인가. */
 export function hasShare(item: EngravingDef): boolean {
-  return item.group !== 'always';
+  return item.group !== 'always' && item.group !== 'other';
 }
 
-/** 처음 열었을 때의 설정. 상시는 후보, 조건부는 비중 0(안 씀)에서 시작한다. */
-export function defaultSetting(): EngravingSetting {
-  return { book: 0, role: 'candidate', share: 0 };
+/** 후보로 둘 수 있는 각인인가. 기타 묶음은 고정 아니면 제외뿐이다. */
+export function canBeCandidate(item: EngravingDef): boolean {
+  return item.group !== 'other';
+}
+
+/** 처음 열었을 때의 설정. 상시는 후보, 조건부는 비중 0(안 씀), 기타는 제외에서 시작한다. */
+export function defaultSetting(item?: EngravingDef): EngravingSetting {
+  return { book: 0, role: item && !canBeCandidate(item) ? 'excluded' : 'candidate', share: 0 };
 }
 
 export function settingOf(engravings: Record<string, EngravingSetting>, id: string): EngravingSetting {
-  return engravings[id] ?? defaultSetting();
+  return engravings[id] ?? defaultSetting(ENGRAVING_BY_ID.get(id));
 }
 
 /**
@@ -140,6 +151,7 @@ export function settingOf(engravings: Record<string, EngravingSetting>, id: stri
 export function isUsable(item: EngravingDef, setting: EngravingSetting): boolean {
   if (setting.role === 'excluded') return false;
   if (setting.role === 'locked') return true;
+  if (!canBeCandidate(item)) return false;
   const dead = item.effects.every((effect) => effect.cond === true);
   return !(dead && !(setting.share > 0));
 }

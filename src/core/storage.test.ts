@@ -62,3 +62,15 @@ describe('유물 단계는 전체가 같이 쓴다', () => {
     expect(store.presets[0].engravings['cursed-doll'].book).toBe(4);
   });
 });
+
+describe('기타 묶음의 각인', () => {
+  const read = (role: string) =>
+    sanitizePreset({ id: 'a', name: '가', engravings: { 'magick-stream': { book: 2, role, share: 0 }, grudge: { book: 4, role, share: 0 } } })?.engravings;
+
+  it('후보로 저장돼 있던 것은 제외로 옮긴다. 고정과 제외는 그대로다', () => {
+    expect(read('candidate')?.['magick-stream'].role).toBe('excluded');
+    expect(read('candidate')?.grudge.role).toBe('candidate');
+    expect(read('locked')?.['magick-stream'].role).toBe('locked');
+    expect(read('excluded')?.['magick-stream'].role).toBe('excluded');
+  });
+});
