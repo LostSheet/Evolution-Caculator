@@ -6,9 +6,12 @@ import type { SupporterId } from '../core/types';
 
 const ROOT = `${import.meta.env.BASE_URL}icons/`;
 
-/** 이름 옆에 놓는 것이라 뜻을 따로 읽어 주지 않는다(alt 비움). */
+/**
+ * 이름 옆에 놓는 것이라 뜻을 따로 읽어 주지 않는다(alt 비움).
+ * 늦게 불러오기(loading="lazy")는 쓰지 않는다 — 작은 그림 스물몇 개뿐이고, 고른 점을 바꿀 때 그림이 늦게 뜨면 안 된다.
+ */
 export function EngravingIcon({ id }: { id: string }) {
-  return <img className="ico" src={`${ROOT}engravings/${id}.png`} alt="" width={20} height={20} loading="lazy" />;
+  return <img className="ico" src={`${ROOT}engravings/${id}.png`} alt="" width={20} height={20} />;
 }
 
 /**
@@ -21,5 +24,5 @@ export function SupporterIcon({ id }: { id: SupporterId }) {
     const style: CSSProperties = { maskImage: url, WebkitMaskImage: url };
     return <span className="ico mask" style={style} aria-hidden="true" />;
   }
-  return <img className="ico face" src={`${ROOT}companions/${id}.png`} alt="" width={20} height={20} loading="lazy" />;
+  return <img className="ico face" src={`${ROOT}companions/${id}.png`} alt="" width={20} height={20} />;
 }
