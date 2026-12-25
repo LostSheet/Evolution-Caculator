@@ -520,6 +520,40 @@ h2 .seg button.on {
   color: var(--gold-t);
 }
 
+/* 각인 · 서포터 이름 앞의 작은 그림 */
+.ico {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin-right: 7px;
+  vertical-align: -5px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+/* 동료의 얼굴 */
+.ico.face {
+  border-radius: 50%;
+}
+
+/* 서포터 직업의 아이콘 — 도형을 마스크로 쓰고 글자색을 입힌다 */
+.ico.mask {
+  display: inline-block;
+  border-radius: 0;
+  background: currentColor;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+/* 단추 안에서는 간격을 단추가 정한다 */
+.fold .ico {
+  margin-right: 0;
+}
+
 /* 값이 0인 칸 — 그 버프가 주지 않는 것 */
 .num.nil {
   color: var(--ink3);

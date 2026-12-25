@@ -8,6 +8,7 @@ import type { Candidate, FrontPoint, Metrics, Preset, Stat, SupportSpecs, Suppor
 import { Chart } from './Chart';
 import { Seg } from './controls';
 import { comma, percent, relative, signed, tone, tradeText } from './format';
+import { EngravingIcon } from './icons';
 import { useFill } from './useFill';
 import { useSearch } from './useSearch';
 
@@ -346,6 +347,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
                   return (
                     <tr key={pick.id}>
                       <td className="name">
+                        <EngravingIcon id={pick.id} />
                         {engravingName(pick.id)}
                         {pick.book < BOOK_MAX && <small className="dim n"> 유물 {pick.book}</small>}
                       </td>

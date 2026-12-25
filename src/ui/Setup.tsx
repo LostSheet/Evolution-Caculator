@@ -39,6 +39,7 @@ import type {
 } from '../core/types';
 import type { UpdatePreset } from './App';
 import { Check, LevelSelect, NumInput, Seg, Select, Switch } from './controls';
+import { EngravingIcon, SupporterIcon } from './icons';
 
 const LINK_STATS: readonly { value: Stat; label: string }[] = STATS.map((value) => ({ value, label: STAT_LABEL[value] }));
 
@@ -275,6 +276,7 @@ function Supporters({
                 <tr className={`who ${weights[id] > 0 ? '' : 'out'}`}>
                   <td>
                     <button type="button" className="fold" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
+                      <SupporterIcon id={id} />
                       {label}
                     </button>
                   </td>
@@ -552,7 +554,10 @@ export function Setup({
                 const setting = settingOf(preset.engravings, item.id);
                 return (
                   <tr key={item.id} className={isUsable(item, setting) ? '' : 'out'}>
-                    <td className="name">{item.name}</td>
+                    <td className="name">
+                      <EngravingIcon id={item.id} />
+                      {item.name}
+                    </td>
                     <td>
                       <LevelSelect label={`${item.name} 유물 단계`} max={BOOK_MAX} value={setting.book} onChange={(book) => setBook(item.id, book)} />
                     </td>
