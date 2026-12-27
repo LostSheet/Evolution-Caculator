@@ -236,13 +236,19 @@ export interface Scan {
   each: { passed: number; front: RawFront; free: RawFront | null }[];
 }
 
-/** 조건(최소 치적 · 공속 · 이속)에 걸리는가. 속도는 상한을 적용한 값으로 본다. */
+/** 조건(최소 치적 · 공속 · 이속) 가운데 어느 것에 걸리는가. 속도는 상한을 적용한 값으로 본다. */
+export function condBreaks(cond: Preset['cond'], critRate: number, atk: number, move: number): { crit: boolean; atk: boolean; move: boolean } {
+  return {
+    crit: cond.critMin != null && critRate < cond.critMin,
+    atk: cond.atkMin != null && Math.min(atk, SPEED_CAP) < cond.atkMin,
+    move: cond.moveMin != null && Math.min(move, SPEED_CAP) < cond.moveMin,
+  };
+}
+
+/** 조건에 하나라도 걸리는가. */
 export function failsCond(cond: Preset['cond'], critRate: number, atk: number, move: number): boolean {
-  return (
-    (cond.critMin != null && critRate < cond.critMin) ||
-    (cond.atkMin != null && Math.min(atk, SPEED_CAP) < cond.atkMin) ||
-    (cond.moveMin != null && Math.min(move, SPEED_CAP) < cond.moveMin)
-  );
+  const breaks = condBreaks(cond, critRate, atk, move);
+  return breaks.crit || breaks.atk || breaks.move;
 }
 
 /** 조건이 하나라도 걸려 있는가. */

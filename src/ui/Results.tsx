@@ -3,7 +3,7 @@ import { averageMix, evaluateMix, scenarios } from '../core/calc';
 import { BOOK_MAX, STATS, STAT_LABEL, STAT_SHORT, SUPPORTER_LABEL } from '../core/constants';
 import { engravingName, engravingShort } from '../core/engravings';
 import { curvesDiffer, mergeRows, remake } from '../core/rows';
-import { candidateKey, damageSlots, failsCond, lossAgainst } from '../core/search';
+import { candidateKey, condBreaks, damageSlots, failsCond, lossAgainst } from '../core/search';
 import { kneePoints, tradeFrom, tradeRatio } from '../core/trade';
 import type { Candidate, FrontPoint, Metrics, Preset, Stat, SupportSpecs, SupporterId } from '../core/types';
 import { Chart } from './Chart';
@@ -80,12 +80,14 @@ function Delta({ value, isBase }: { value: number; isBase: boolean }) {
   return <td className={`n ${tone(value)}`}>{signed(value)}</td>;
 }
 
-function NumberCells({ m }: { m: Metrics }) {
+/** 조건을 어긴 칸은 주황으로 — 그 줄이 왜 조건 밖인지가 값에서 읽힌다. */
+function NumberCells({ m, cond }: { m: Metrics; cond: Preset['cond'] }) {
+  const breaks = condBreaks(cond, m.critRate, m.atk, m.move);
   return (
     <>
-      <td className="n">{percent(m.critRate)}</td>
-      <td className={`n ${m.atk < 0 ? 'neg' : ''}`}>{percent(m.atk)}</td>
-      <td className="n">{percent(m.move)}</td>
+      <td className={`n ${breaks.crit ? 'bad' : ''}`}>{percent(m.critRate)}</td>
+      <td className={`n ${breaks.atk ? 'bad' : m.atk < 0 ? 'neg' : ''}`}>{percent(m.atk)}</td>
+      <td className={`n ${breaks.move ? 'bad' : ''}`}>{percent(m.move)}</td>
       <td className="n">{percent(m.cooldown)}</td>
     </>
   );
@@ -222,6 +224,8 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
 
   // 두 곡선이 갈릴 때만 따로 그리고 표시한다. 조건이 없거나 아무것도 걸러 내지 않으면 곡선은 하나다.
   const differs = curvesDiffer(rows);
+  // 조건 칸은 두 곡선이 갈릴 때, 그리고 붙잡아 둔 기준만 조건 밖일 때에도 선다.
+  const showCond = differs || rows.some((row) => !row.point.ok);
   const curve = rows.flatMap((row, index) => (row.onCond ? [index] : []));
   const outerAt = rows.flatMap((row, index) => (row.onFree ? [index] : []));
 
@@ -308,7 +312,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
           <table className="list">
             <thead>
               <tr>
-                {differs && <th className="c">조건</th>}
+                {showCond && <th className="c">조건</th>}
                 <th className="l">치 · 특 · 신 · 기</th>
                 <th className="c">펫</th>
                 <th>한 방</th>
@@ -335,8 +339,8 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
                 const item = row.point;
                 const isBase = index === baseIndex;
                 const at = rel(item.m);
-                // 조건 밖의 줄은 흐리게. 기준은 견줄 상대라 흐리게 하지 않고 꼬리표를 단다.
-                const tag = isBase && !item.ok ? '조건 밖' : !row.onFree && !row.onCond ? '곡선 아래' : null;
+                // 조건 밖의 줄은 흐리게. 기준은 견줄 상대라 흐리게 하지 않는다 — 조건 칸의 ✕와 어긴 값의 색으로 읽힌다.
+                const tag = !row.onFree && !row.onCond ? '곡선 아래' : null;
                 return (
                   <tr
                     key={row.key}
@@ -344,7 +348,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
                     aria-selected={index === selected}
                     onClick={() => setSelectedKey(row.key)}
                   >
-                    {differs && <td className="c ok">{item.ok ? '✓' : ''}</td>}
+                    {showCond && <td className={`c ${item.ok ? 'ok' : 'no'}`}>{item.ok ? '✓' : '✕'}</td>}
                     <td className="n l">
                       {allocText(item.cand)}
                       {tag && <span className="tag">{tag}</span>}
@@ -356,7 +360,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
                     <td className={`n ${isBase ? 'zero' : 'ratio'}`}>{isBase ? '기준' : tradeText(tradeFrom(base.m, item.m))}</td>
                     {/* 이 세팅을 들고 다른 서포터와 갔을 때, 가장 손해가 큰 곳에서의 손해. 기준과는 무관하다. 조건 밖의 줄에는 적지 않는다. */}
                     {multi && <td>{item.ok ? <Loss value={worstLoss(item)} /> : <span className="zero">—</span>}</td>}
-                    <NumberCells m={item.m} />
+                    <NumberCells m={item.m} cond={preset.cond} />
                     <td className="l">
                       <Picks cand={item.cand} baseIds={isBase ? null : baseIds} />
                     </td>

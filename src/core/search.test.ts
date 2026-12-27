@@ -3,7 +3,20 @@ import { averageMix, bundle, emptyMetrics, evaluate, mixCore, scenarios, statVal
 import { applyRateGuess, defaultSupports, noWeights } from './constants';
 import { ENGRAVINGS, engravingShort, settingOf } from './engravings';
 import { NO_BUFFS, engr, preset, speedRows } from './fixtures';
-import { candidateKey, damageSlots, engravingPool, enumerateAllocs, finish, levelAssignments, lossAgainst, petOptions, scan, search } from './search';
+import {
+  candidateKey,
+  condBreaks,
+  damageSlots,
+  engravingPool,
+  enumerateAllocs,
+  failsCond,
+  finish,
+  levelAssignments,
+  lossAgainst,
+  petOptions,
+  scan,
+  search,
+} from './search';
 import type { EngravingSetting, FrontPoint, Preset } from './types';
 
 const S1_OWNED = [
@@ -372,5 +385,25 @@ describe('전체 곡선과 조건 곡선', () => {
     });
     // 조건이 없을 때는 서포터마다도 같은 배열이다.
     for (const view of open.supports) expect(view.free).toBe(view.front);
+  });
+});
+
+describe('조건에 걸리는 칸', () => {
+  const cond = { critMin: 90, atkMin: 20, moveMin: null };
+
+  it('어긴 조건만 가리킨다. 걸지 않은 조건은 어길 수 없다', () => {
+    expect(condBreaks(cond, 84.7, 39.2, 0)).toEqual({ crit: true, atk: false, move: false });
+    expect(condBreaks(cond, 95.4, 12, 0)).toEqual({ crit: false, atk: true, move: false });
+    expect(condBreaks(cond, 95.4, 39.2, 0)).toEqual({ crit: false, atk: false, move: false });
+    expect(condBreaks({ critMin: null, atkMin: null, moveMin: null }, 0, 0, 0)).toEqual({ crit: false, atk: false, move: false });
+  });
+
+  it('속도는 상한(40)을 적용한 값으로 본다', () => {
+    expect(condBreaks({ critMin: null, atkMin: 45, moveMin: 45 }, 0, 60, 60)).toEqual({ crit: false, atk: true, move: true });
+  });
+
+  it('하나라도 걸리면 조건 밖이다', () => {
+    expect(failsCond(cond, 84.7, 39.2, 0)).toBe(true);
+    expect(failsCond(cond, 95.4, 39.2, 0)).toBe(false);
   });
 });

@@ -1170,6 +1170,17 @@ h2 .seg button.on {
   font-weight: 600;
 }
 
+/* 조건 밖인 줄의 표시. 흐린 줄에서는 아래 규칙이 덮어 같이 흐려진다 */
+.list .no {
+  color: var(--note);
+  font-weight: 600;
+}
+
+/* 조건을 어긴 값 */
+.list td.bad {
+  color: var(--note);
+}
+
 /* 조건 밖의 줄 — 전체 곡선에는 있지만 조건에 안 맞는다. 견주라고 남겨 둔 것이라 흐리게 */
 .list tbody tr.out td,
 .list tbody tr.out .pos,
@@ -1180,7 +1191,13 @@ h2 .seg button.on {
   font-weight: 400;
 }
 
-/* 기준 줄에 붙는 꼬리표 — 조건 밖 · 곡선 아래 */
+/* 흐린 줄에서도 어긴 값은 색을 남긴다 */
+.list tbody tr.out td.bad {
+  color: var(--note);
+  opacity: 0.6;
+}
+
+/* 기준 줄에 붙는 꼬리표 — 곡선 아래 */
 .list .tag {
   display: inline-block;
   margin-left: 8px;
