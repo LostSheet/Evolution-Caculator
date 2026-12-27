@@ -500,6 +500,12 @@ h2 small {
   padding-top: 0;
 }
 
+/* 효과 구획 맨 위의 만찬 줄과 그 아래(효과 줄, 줄이 없을 때의 안내) 사이 */
+.line + .row,
+.line + .hint {
+  margin-top: 10px;
+}
+
 .row.off .row-f,
 .row.off .kind {
   opacity: 0.4;

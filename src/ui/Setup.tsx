@@ -482,15 +482,6 @@ export function Setup({
           <span className="lbl">펫</span>
           <Seg label="펫" value={preset.pet} options={PETS} onChange={(pet) => update((p) => ({ ...p, pet }))} />
         </div>
-        <div className="line">
-          <span className="lbl">만찬 공이속</span>
-          <Seg
-            label="만찬 공이속"
-            value={String(preset.buffs.feast) as '0' | '5' | '6'}
-            options={FEASTS}
-            onChange={(value) => setBuffs({ feast: Number(value) as Buffs['feast'] })}
-          />
-        </div>
       </div>
 
       <div className="sec">
@@ -519,6 +510,16 @@ export function Setup({
 
       <div className="sec">
         <h2>효과</h2>
+        {/* 만찬은 더하고 빼는 줄이 아니다 — 늘 맨 위에 서 있다. */}
+        <div className="line">
+          <span className="lbl">만찬 공이속</span>
+          <Seg
+            label="만찬 공이속"
+            value={String(preset.buffs.feast) as '0' | '5' | '6'}
+            options={FEASTS}
+            onChange={(value) => setBuffs({ feast: Number(value) as Buffs['feast'] })}
+          />
+        </div>
         {preset.rows.map((row) => {
           const change = (next: Row) => setRows((rows) => rows.map((item) => (item.id === row.id ? next : item)));
           return (
