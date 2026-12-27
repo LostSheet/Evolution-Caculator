@@ -983,6 +983,12 @@ h2 .seg button.on {
   margin: 0;
 }
 
+/* 곡선 머리의 설명 단추 — 옆의 작은 글씨와 맞춘다 */
+.bar .hint-b {
+  font-size: 13px;
+  color: var(--ink2);
+}
+
 .count {
   margin-left: auto;
   font-size: 13px;
