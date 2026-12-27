@@ -1,8 +1,8 @@
-// 각인 · 서포터 이름 앞에 붙는 작은 그림. 파일은 public/icons 아래에 든다 — 게임의 그림이고, 출처는 SPEC.md 7장에 적혀 있다.
-// 모든 각인과 서포터에 파일이 있어야 한다(src/core/icons.test.ts가 확인한다).
+// 특성 · 각인 · 서포터 이름 앞에 붙는 작은 그림. 파일은 public/icons 아래에 든다 — 게임의 그림이고, 출처는 SPEC.md 7장에 적혀 있다.
+// 모든 특성 · 각인 · 서포터에 파일이 있어야 한다(src/core/icons.test.ts가 확인한다).
 import type { CSSProperties } from 'react';
 import { HUMAN_SUPPORTERS } from '../core/constants';
-import type { SupporterId } from '../core/types';
+import type { Stat, SupporterId } from '../core/types';
 
 const ROOT = `${import.meta.env.BASE_URL}icons/`;
 
@@ -12,6 +12,11 @@ const ROOT = `${import.meta.env.BASE_URL}icons/`;
  */
 export function EngravingIcon({ id }: { id: string }) {
   return <img className="ico" src={`${ROOT}engravings/${id}.png`} alt="" width={20} height={20} />;
+}
+
+/** 특성의 그림. 각인과 같은 크기 · 같은 둥근 사각형이다. */
+export function StatIcon({ id }: { id: Stat }) {
+  return <img className="ico" src={`${ROOT}stats/${id}.png`} alt="" width={20} height={20} />;
 }
 
 /**

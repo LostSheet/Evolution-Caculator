@@ -187,11 +187,13 @@ describe('특성 기본값은 전체가 같이 쓴다', () => {
     for (const preset of store.presets) expect(preset.base).toEqual(store.base);
   });
 
-  it('공용 값이 있으면 그것을 따른다. 처음 만든 저장소는 76이다', () => {
+  it('공용 값이 있으면 그것을 따른다. 빠지거나 깨진 칸과 처음 만든 저장소는 처음 값(76 · 75 · 77 · 79)이다', () => {
     const store = readStore({ base: { crit: 80, spec: -5, swift: 'x' }, presets: [{ id: 'a', name: '가', base: base(200) }] });
-    expect(store.base).toEqual(base(80, 0, 76, 76));
+    expect(store.base).toEqual(base(80, 0, 77, 79));
     expect(store.presets[0].base).toEqual(store.base);
-    expect(readStore({ presets: [{ id: 'a', name: '가' }] }).base).toEqual(base(76));
+    expect(readStore({ presets: [{ id: 'a', name: '가' }] }).base).toEqual(base(76, 75, 77, 79));
+    expect(freshStore().base).toEqual(base(76, 75, 77, 79));
+    for (const preset of freshStore().presets) expect(preset.base).toEqual(base(76, 75, 77, 79));
   });
 });
 

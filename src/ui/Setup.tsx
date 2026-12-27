@@ -38,7 +38,7 @@ import type {
 } from '../core/types';
 import type { UpdatePreset } from './App';
 import { Check, LevelSelect, NumInput, Seg, Select, Switch } from './controls';
-import { EngravingIcon, SupporterIcon } from './icons';
+import { EngravingIcon, StatIcon, SupporterIcon } from './icons';
 
 const LINK_STATS: readonly { value: Stat; label: string }[] = STATS.map((value) => ({ value, label: STAT_LABEL[value] }));
 
@@ -341,7 +341,7 @@ function Supporters({
       {/* 짧은 버프는 잰 자료가 없어 유효율 0에서 시작한다. 쿨타임으로 셈한 가동률을 한 번에 채우거나 비운다. */}
       <div className="line">
         <Check
-          label="알려진 수치로 채우기"
+          label="유효율 기반으로 기댓값 계산"
           on={usesRateGuess(specs)}
           onChange={(on) => {
             const next = applyRateGuess(specs, on);
@@ -439,8 +439,12 @@ export function Setup({
           </thead>
           <tbody>
             {STATS.map((key) => (
-              <tr key={key}>
-                <th scope="row">{STAT_LABEL[key]}</th>
+              // 포인트가 하나도 안 가는 특성(최대 0)은 흐리게 — 제외한 각인과 같은 뜻이다.
+              <tr key={key} className={preset.range[key][1] === 0 ? 'out' : ''}>
+                <th scope="row">
+                  <StatIcon id={key} />
+                  {STAT_LABEL[key]}
+                </th>
                 <td>
                   <NumInput
                     label={`${STAT_LABEL[key]} 기본값`}
@@ -476,7 +480,7 @@ export function Setup({
         </table>
         <div className="line">
           <span className="lbl">펫</span>
-          <Select label="펫" value={preset.pet} options={PETS} onChange={(pet) => update((p) => ({ ...p, pet }))} />
+          <Seg label="펫" value={preset.pet} options={PETS} onChange={(pet) => update((p) => ({ ...p, pet }))} />
         </div>
         <div className="line">
           <span className="lbl">만찬 공이속</span>
@@ -487,8 +491,11 @@ export function Setup({
             onChange={(value) => setBuffs({ feast: Number(value) as Buffs['feast'] })}
           />
         </div>
+      </div>
+
+      <div className="sec">
+        <h2>시너지</h2>
         <div className="line">
-          <span className="lbl">시너지</span>
           <span className="lbl">치적</span>
           <LevelSelect
             label="치적 시너지 개수"

@@ -485,6 +485,11 @@ h2 small {
   padding: 3px 14px 3px 0;
 }
 
+/* 포인트가 안 가는 특성 — 그림과 이름을 같이 흐리게 */
+.stat-t tr.out th {
+  opacity: 0.4;
+}
+
 .row {
   padding: 8px 0;
   border-top: 1px solid var(--line);

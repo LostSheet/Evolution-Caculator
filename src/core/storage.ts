@@ -1,5 +1,6 @@
 // 프리셋 저장 — SPEC.md 3장. 브라우저 localStorage 한 칸에 전부 든다.
 import {
+  BASE_DEFAULT,
   BOOK_MAX,
   CRIT_HIT_SYNERGY,
   CRIT_SYNERGY,
@@ -56,7 +57,7 @@ export function defaultPreset(name: string): Preset {
   return {
     id: newId(),
     name,
-    base: { crit: 76, spec: 76, swift: 76, prow: 76 },
+    base: { ...BASE_DEFAULT },
     range: { crit: [0, POINT_MAX], spec: [0, 0], swift: [0, POINT_MAX], prow: [0, POINT_MAX] },
     pet: 'auto',
     // 레이드에서는 거의 늘 받는 것들이라 켠 채로 시작한다. 서포터는 에아달린과 사람 서포터 넷을 똑같이.
@@ -227,7 +228,7 @@ export function sanitizePreset(raw: unknown): Preset | null {
   const preset = defaultPreset(text(raw.name) || '새 프리셋');
   preset.id = text(raw.id) || preset.id;
 
-  if (isObject(raw.base)) for (const key of STATS) preset.base[key] = Math.max(0, finite(raw.base[key], 76));
+  if (isObject(raw.base)) for (const key of STATS) preset.base[key] = Math.max(0, finite(raw.base[key], BASE_DEFAULT[key]));
   if (isObject(raw.range)) {
     for (const key of STATS) {
       const pair = raw.range[key];
@@ -282,7 +283,7 @@ export function sanitizePreset(raw: unknown): Preset | null {
 export function freshStore(): Store {
   const books: Record<string, number> = {};
   for (const def of ENGRAVINGS) books[def.id] = BOOK_MAX;
-  const base: Record<Stat, number> = { crit: 76, spec: 76, swift: 76, prow: 76 };
+  const base: Record<Stat, number> = { ...BASE_DEFAULT };
   const read = DEFAULT_PRESETS.map(sanitizePreset).filter((preset): preset is Preset => preset !== null);
   const presets = (read.length > 0 ? read : [defaultPreset('새 프리셋')]).map((preset) => withBase(withBooks(preset, books), base));
   return { version: VERSION, activeId: presets[0].id, theme: 'dark', books, base, supports: defaultSupports(), presets };
@@ -406,8 +407,8 @@ export function readStore(parsed: unknown): Store {
   const activeId = read.some((preset) => preset.id === parsed.activeId) ? text(parsed.activeId) : read[0].id;
   let base: Record<Stat, number>;
   if (isObject(parsed.base)) {
-    base = { crit: 76, spec: 76, swift: 76, prow: 76 };
-    for (const key of STATS) base[key] = Math.max(0, finite(parsed.base[key], 76));
+    base = { ...BASE_DEFAULT };
+    for (const key of STATS) base[key] = Math.max(0, finite(parsed.base[key], BASE_DEFAULT[key]));
   } else {
     base = baseFrom(read, activeId);
   }

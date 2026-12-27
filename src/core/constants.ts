@@ -121,6 +121,11 @@ export const BOOK_MAX = 4;
 
 export const STATS: readonly Stat[] = ['crit', 'spec', 'swift', 'prow'];
 
+/**
+ * 포인트를 안 준 특성 수치의 처음 값. 캐릭터가 달라도 같고(계정 공용), 쓰는 사람이 화면에서 고친다.
+ */
+export const BASE_DEFAULT: Readonly<Record<Stat, number>> = { crit: 76, spec: 75, swift: 77, prow: 79 };
+
 export const STAT_LABEL: Record<Stat, string> = {
   crit: '치명',
   spec: '특화',

@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { HUMAN_SUPPORTERS, SUPPORTER_IDS } from './constants';
+import { HUMAN_SUPPORTERS, STATS, SUPPORTER_IDS } from './constants';
 import { ENGRAVINGS } from './engravings';
 
 const file = (path: string) => resolve(process.cwd(), 'public/icons', path);
@@ -16,5 +16,9 @@ describe('이름 앞의 그림', () => {
   it('서포터마다 그림이 있다 — 직업은 아이콘, 동료는 얼굴', () => {
     const missing = SUPPORTER_IDS.filter((id) => !present(HUMAN_SUPPORTERS.includes(id) ? `classes/${id}.svg` : `companions/${id}.png`));
     expect(missing).toEqual([]);
+  });
+
+  it('특성마다 그림이 있다', () => {
+    expect(STATS.filter((key) => !present(`stats/${key}.png`))).toEqual([]);
   });
 });

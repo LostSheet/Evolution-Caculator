@@ -24,11 +24,14 @@ export const specLink = (bonus: number, atSpec: number, share: number | null = n
 /** 그 줄이 걸리는 딜이 쿨감을 타지 않게 한다. atCooldown은 딜 비중을 잰 때의 쿨감 %. */
 export const still = <T extends Row>(row: T, atCooldown = 0): T => ({ ...row, noCooldown: true, atCooldown });
 
+/** 검산값은 기본 특성 넷이 다 76일 때 잰 것이다(SPEC.md 9장). 앱의 처음 값과 달라도 검산은 이 값으로 한다. */
+export const TEST_BASE = { crit: 76, spec: 76, swift: 76, prow: 76 } as const;
+
 /** 검산값은 버프 없이 잰 것이다. 기본 프리셋의 만찬 · 서포터는 꺼 둔다. */
 export const NO_BUFFS: Buffs = { feast: 0, weights: noWeights(), synergyCount: { critRate: 0, critHit: 0 } };
 
 export function preset(patch: Partial<Preset>): Preset {
-  return { ...defaultPreset('검산'), buffs: NO_BUFFS, ...patch };
+  return { ...defaultPreset('검산'), base: { ...TEST_BASE }, buffs: NO_BUFFS, ...patch };
 }
 
 /** 적은 각인만 쓰고(유물 4단계 · 비중 100) 나머지는 전부 제외한다. */
