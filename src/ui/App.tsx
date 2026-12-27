@@ -1,7 +1,22 @@
 import { useCallback, useEffect, useState } from 'react';
-import { clonePreset, defaultPreset, loadStore, saveStore, uniqueName, withBase, withBooks, type Store, type Theme } from '../core/storage';
+import {
+  addPreset,
+  duplicatePreset,
+  loadStore,
+  missingDefaults,
+  movePreset,
+  removePreset,
+  renamePreset,
+  restoreDefaults,
+  saveStore,
+  withBase,
+  withBooks,
+  type Store,
+  type Theme,
+} from '../core/storage';
 import type { Preset, Stat, SupportBuff, SupporterId } from '../core/types';
 import { Seg } from './controls';
+import { PresetManager } from './PresetManager';
 import { Results } from './Results';
 import { Setup } from './Setup';
 
@@ -17,7 +32,8 @@ export type UpdatePreset = (change: (preset: Preset) => Preset) => void;
 export function App() {
   const [store, setStore] = useState<Store>(loadStore);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  // 프리셋 관리 창이 열려 있는가. 순서 · 삭제 · 기본 프리셋 불러오기는 그 창에서만 한다.
+  const [managing, setManaging] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => saveStore(store), SAVE_DELAY_MS);
@@ -59,34 +75,14 @@ export function App() {
   }, []);
 
   const select = (id: string) => {
-    setConfirmDelete(false);
     setRenaming(null);
     setStore((prev) => ({ ...prev, activeId: id }));
   };
 
-  const add = (make: (prev: Store) => Preset) => {
-    setConfirmDelete(false);
-    setRenaming(null);
-    setStore((prev) => {
-      const next = withBase(withBooks(make(prev), prev.books), prev.base);
-      return { ...prev, presets: [...prev.presets, next], activeId: next.id };
-    });
-  };
-
   const commitRename = () => {
-    const name = (renaming ?? '').trim();
+    const name = renaming ?? '';
     setRenaming(null);
-    if (name) update((item) => ({ ...item, name }));
-  };
-
-  const remove = () => {
-    setConfirmDelete(false);
-    setStore((prev) => {
-      if (prev.presets.length <= 1) return prev;
-      const index = prev.presets.findIndex((item) => item.id === prev.activeId);
-      const presets = prev.presets.filter((item) => item.id !== prev.activeId);
-      return { ...prev, presets, activeId: presets[Math.max(0, index - 1)].id };
-    });
+    setStore((prev) => renamePreset(prev, prev.activeId, name));
   };
 
   return (
@@ -122,44 +118,40 @@ export function App() {
                 }}
               />
             )}
-            {confirmDelete ? (
-              <>
-                <button type="button" className="btn warn" onClick={remove}>
-                  삭제 확인
-                </button>
-                <button type="button" className="btn" onClick={() => setConfirmDelete(false)}>
-                  취소
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => add((prev) => defaultPreset(uniqueName('새 프리셋', prev.presets)))}
-                >
-                  새로
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => add((prev) => clonePreset(preset, uniqueName(`${preset.name} 사본`, prev.presets)))}
-                >
-                  복제
-                </button>
-                <button type="button" className="btn" onClick={() => setRenaming(preset.name)}>
-                  이름
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={store.presets.length <= 1}
-                  onClick={() => setConfirmDelete(true)}
-                >
-                  삭제
-                </button>
-              </>
-            )}
+            {/* 지금 프리셋에 하는 일만 밖에 둔다. 지우기는 되돌릴 수 없어서 관리 창 안에만 있다. */}
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setRenaming(null);
+                setStore(addPreset);
+              }}
+            >
+              새로
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setRenaming(null);
+                setStore((prev) => duplicatePreset(prev, prev.activeId));
+              }}
+            >
+              복제
+            </button>
+            <button type="button" className="btn" onClick={() => setRenaming(preset.name)}>
+              이름
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setRenaming(null);
+                setManaging(true);
+              }}
+            >
+              관리
+            </button>
           </div>
           <div className="tools">
             <Seg
@@ -170,6 +162,22 @@ export function App() {
             />
           </div>
         </header>
+
+        {managing && (
+          <PresetManager
+            presets={store.presets}
+            activeId={preset.id}
+            missing={missingDefaults(store).length}
+            onSelect={select}
+            onRename={(id, name) => setStore((prev) => renamePreset(prev, id, name))}
+            onDuplicate={(id) => setStore((prev) => duplicatePreset(prev, id))}
+            onRemove={(id) => setStore((prev) => removePreset(prev, id))}
+            onMove={(id, delta) => setStore((prev) => movePreset(prev, id, delta))}
+            onNew={() => setStore(addPreset)}
+            onRestore={() => setStore(restoreDefaults)}
+            onClose={() => setManaging(false)}
+          />
+        )}
 
         <div className="cols">
           <Setup preset={preset} update={update} setBook={setBook} setBase={setBase} supports={store.supports} setSupport={setSupport} />

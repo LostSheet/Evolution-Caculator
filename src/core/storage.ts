@@ -331,6 +331,66 @@ export function supportEdits(specs: SupportSpecs): Partial<Record<SupporterId, P
   return out;
 }
 
+// ── 프리셋 목록 다루기 — 머리의 단추와 프리셋 관리 창이 같이 쓴다 ──────────────────────────
+
+/** 프리셋에 전체 공용 값(유물 단계 · 특성 기본값)을 입힌다. 목록에 들어가는 프리셋은 전부 이것을 거친다. */
+const fit = (store: Store, preset: Preset): Preset => withBase(withBooks(preset, store.books), store.base);
+
+/** 빈 프리셋을 맨 끝에 더하고 그것을 연다. */
+export function addPreset(store: Store): Store {
+  const preset = fit(store, defaultPreset(uniqueName('새 프리셋', store.presets)));
+  return { ...store, presets: [...store.presets, preset], activeId: preset.id };
+}
+
+/** 프리셋을 복제해 바로 뒤에 끼우고 그것을 연다. */
+export function duplicatePreset(store: Store, id: string): Store {
+  const index = store.presets.findIndex((item) => item.id === id);
+  if (index < 0) return store;
+  const source = store.presets[index];
+  const copy = fit(store, clonePreset(source, uniqueName(`${source.name} 사본`, store.presets)));
+  const presets = [...store.presets.slice(0, index + 1), copy, ...store.presets.slice(index + 1)];
+  return { ...store, presets, activeId: copy.id };
+}
+
+/** 이름을 바꾼다. 빈 이름은 받지 않는다. */
+export function renamePreset(store: Store, id: string, name: string): Store {
+  const next = name.trim();
+  if (!next) return store;
+  return { ...store, presets: store.presets.map((item) => (item.id === id ? { ...item, name: next } : item)) };
+}
+
+/** 프리셋을 지운다. 마지막 하나는 못 지운다. 열려 있던 것을 지우면 그 앞의 것(없으면 첫 것)이 열린다. */
+export function removePreset(store: Store, id: string): Store {
+  const index = store.presets.findIndex((item) => item.id === id);
+  if (index < 0 || store.presets.length <= 1) return store;
+  const presets = store.presets.filter((item) => item.id !== id);
+  const activeId = store.activeId === id ? presets[Math.max(0, index - 1)].id : store.activeId;
+  return { ...store, presets, activeId };
+}
+
+/** 프리셋을 한 칸 위(−1)나 아래(+1)로 옮긴다. 끝에서는 그대로다. */
+export function movePreset(store: Store, id: string, delta: -1 | 1): Store {
+  const index = store.presets.findIndex((item) => item.id === id);
+  const to = index + delta;
+  if (index < 0 || to < 0 || to >= store.presets.length) return store;
+  const presets = store.presets.slice();
+  [presets[index], presets[to]] = [presets[to], presets[index]];
+  return { ...store, presets };
+}
+
+/** 기본 프리셋 가운데 지금 목록에 없는 것 — 이름으로 가린다. */
+export function missingDefaults(store: Store): Preset[] {
+  const taken = new Set(store.presets.map((item) => item.name));
+  return DEFAULT_PRESETS.map(sanitizePreset).filter((preset): preset is Preset => preset !== null && !taken.has(preset.name));
+}
+
+/** 없는 기본 프리셋을 목록 끝에 더한다. 있던 프리셋과 열려 있는 프리셋은 건드리지 않는다. */
+export function restoreDefaults(store: Store): Store {
+  const ids = new Set(store.presets.map((item) => item.id));
+  const added = missingDefaults(store).map((preset) => fit(store, ids.has(preset.id) ? { ...preset, id: newId() } : preset));
+  return added.length > 0 ? { ...store, presets: [...store.presets, ...added] } : store;
+}
+
 /** 저장분을 읽어 쓸 수 있는 꼴로 만든다. 못 쓰는 모양이면 던진다. */
 export function readStore(parsed: unknown): Store {
   if (!isObject(parsed) || !Array.isArray(parsed.presets)) throw new Error('모양이 다르다');

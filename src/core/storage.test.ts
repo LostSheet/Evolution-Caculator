@@ -2,7 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { applyRateGuess, defaultSupports } from './constants';
 import { ENGRAVINGS, defaultSetting, settingOf } from './engravings';
 import { engravingPool, search } from './search';
-import { defaultPreset, freshStore, readStore, sanitizePreset, supportEdits, withBase, withBooks } from './storage';
+import {
+  addPreset,
+  defaultPreset,
+  duplicatePreset,
+  freshStore,
+  missingDefaults,
+  movePreset,
+  readStore,
+  removePreset,
+  renamePreset,
+  restoreDefaults,
+  sanitizePreset,
+  supportEdits,
+  withBase,
+  withBooks,
+  type Store,
+} from './storage';
 
 const buffsOf = (buffs: unknown) => sanitizePreset({ id: 'a', name: '가', buffs })?.buffs;
 
@@ -231,6 +247,84 @@ describe('처음부터 제외해 두는 각인', () => {
   it('후보로 적어 둔 저장분은 그대로 후보다', () => {
     const preset = sanitizePreset({ id: 'a', name: '가', engravings: { 'ether-predator': { book: 4, role: 'candidate', share: 0 } } });
     expect(preset?.engravings['ether-predator'].role).toBe('candidate');
+  });
+});
+
+describe('프리셋 목록 다루기', () => {
+  const start = (): Store => {
+    const store = freshStore();
+    return { ...store, books: { ...store.books, grudge: 2 }, base: { ...store.base, crit: 90 } };
+  };
+  const names = (store: Store) => store.presets.map((preset) => preset.name);
+
+  it('새 프리셋은 맨 끝에 서고 열린다. 전체 공용 값을 입고 온다', () => {
+    const store = addPreset(start());
+    const made = store.presets[store.presets.length - 1];
+    expect(made.name).toBe('새 프리셋');
+    expect(store.activeId).toBe(made.id);
+    expect(made.base.crit).toBe(90);
+    expect(made.engravings.grudge.book).toBe(2);
+    // 이름이 겹치면 번호가 붙는다.
+    expect(names(addPreset(store)).slice(-1)).toEqual(['새 프리셋 2']);
+  });
+
+  it('복제는 바로 뒤에 끼고 열린다', () => {
+    const before = start();
+    const store = duplicatePreset(before, before.presets[1].id);
+    expect(names(store).slice(0, 4)).toEqual(['셀레스티얼 보우 트레이서', '빛의 기사 발키리', '빛의 기사 발키리 사본', '질풍노도 기상술사']);
+    expect(store.activeId).toBe(store.presets[2].id);
+    expect(store.presets[2].id).not.toBe(store.presets[1].id);
+    expect(store.presets[2].rows.map((row) => row.id)).not.toEqual(store.presets[1].rows.map((row) => row.id));
+    expect(duplicatePreset(before, '없는 것')).toBe(before);
+  });
+
+  it('이름 바꾸기 — 앞뒤 공백은 떼고, 빈 이름은 받지 않는다', () => {
+    const before = start();
+    const id = before.presets[2].id;
+    expect(renamePreset(before, id, '  내 기상  ').presets[2].name).toBe('내 기상');
+    expect(renamePreset(before, id, '   ')).toBe(before);
+  });
+
+  it('지우기 — 열려 있던 것을 지우면 앞의 것이 열리고, 마지막 하나는 못 지운다', () => {
+    const before = { ...start(), activeId: 'summoner' };
+    const gone = removePreset(before, 'summoner');
+    expect(names(gone)).not.toContain('상소 서머너');
+    expect(gone.activeId).toBe('aeromancer');
+    // 다른 것을 지우면 열려 있는 것은 그대로다.
+    expect(removePreset(before, 'tracer').activeId).toBe('summoner');
+    // 맨 앞을 지우면 새 맨 앞이 열린다.
+    expect(removePreset({ ...before, activeId: 'tracer' }, 'tracer').activeId).toBe('valkyrie');
+    let last = before;
+    for (const preset of before.presets.slice(1)) last = removePreset(last, preset.id);
+    expect(last.presets).toHaveLength(1);
+    expect(removePreset(last, last.presets[0].id)).toBe(last);
+  });
+
+  it('옮기기 — 한 칸씩, 끝에서는 그대로', () => {
+    const before = start();
+    expect(names(movePreset(before, 'valkyrie', -1)).slice(0, 2)).toEqual(['빛의 기사 발키리', '셀레스티얼 보우 트레이서']);
+    expect(names(movePreset(before, 'tracer', 1)).slice(0, 2)).toEqual(['빛의 기사 발키리', '셀레스티얼 보우 트레이서']);
+    expect(movePreset(before, 'tracer', -1)).toBe(before);
+    expect(movePreset(before, 'soulfist', 1)).toBe(before);
+    expect(movePreset(before, 'valkyrie', -1).activeId).toBe(before.activeId);
+  });
+
+  it('기본 프리셋 불러오기 — 이름이 없는 것만 끝에 더하고, 있던 것은 건드리지 않는다', () => {
+    const before = start();
+    expect(missingDefaults(before)).toHaveLength(0);
+    expect(restoreDefaults(before)).toBe(before);
+
+    // 하나는 지우고, 하나는 이름을 바꿨다. 이름을 바꾼 것은 없는 것으로 쳐서 새로 더한다(id가 겹치지 않게).
+    const changed = renamePreset(removePreset(before, 'soulfist'), 'tracer', '내 트레이서');
+    expect(missingDefaults(changed).map((preset) => preset.name)).toEqual(['셀레스티얼 보우 트레이서', '역천 기공']);
+    const restored = restoreDefaults(changed);
+    expect(names(restored).slice(-2)).toEqual(['셀레스티얼 보우 트레이서', '역천 기공']);
+    expect(names(restored)[0]).toBe('내 트레이서');
+    expect(restored.activeId).toBe(changed.activeId);
+    expect(new Set(restored.presets.map((preset) => preset.id)).size).toBe(restored.presets.length);
+    // 전체 공용 값을 입고 온다.
+    expect(restored.presets[restored.presets.length - 1].engravings.grudge.book).toBe(2);
+    expect(restored.presets[restored.presets.length - 1].base.crit).toBe(90);
   });
 });
 
