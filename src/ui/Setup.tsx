@@ -341,7 +341,7 @@ function Supporters({
       {/* 짧은 버프는 잰 자료가 없어 유효율 0에서 시작한다. 쿨타임으로 셈한 가동률을 한 번에 채우거나 비운다. */}
       <div className="line">
         <Check
-          label="짧은 버프의 유효율을 가동률로 채운다"
+          label="알려진 수치로 채우기"
           on={usesRateGuess(specs)}
           onChange={(on) => {
             const next = applyRateGuess(specs, on);

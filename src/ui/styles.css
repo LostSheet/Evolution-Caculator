@@ -247,6 +247,11 @@ button:disabled {
   border: 0;
 }
 
+/* 그림이 든 칸 */
+.seg button .gl {
+  display: block;
+}
+
 .seg button.on {
   background: var(--sel);
   color: var(--sel-ink);

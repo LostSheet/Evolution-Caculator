@@ -67,6 +67,8 @@ export function NumInput({ value, onChange, nullable = false, min, max, integer 
 interface Option<T extends string> {
   value: T;
   label: string;
+  /** 글자 대신 보일 그림. 있으면 label은 이름표(aria-label · title)로만 쓴다. */
+  icon?: ReactNode;
 }
 
 export function Select<T extends string>({
@@ -146,9 +148,11 @@ export function Seg<T extends string>({
           type="button"
           className={option.value === value ? 'on' : ''}
           aria-pressed={option.value === value}
+          aria-label={option.icon ? option.label : undefined}
+          title={option.icon ? option.label : undefined}
           onClick={() => onChange(option.value)}
         >
-          {option.label}
+          {option.icon ?? option.label}
         </button>
       ))}
     </span>

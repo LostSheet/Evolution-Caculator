@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   addPreset,
   duplicatePreset,
@@ -23,9 +23,9 @@ import { Setup } from './Setup';
 
 const SAVE_DELAY_MS = 300;
 
-const THEMES: readonly { value: Theme; label: string }[] = [
-  { value: 'dark', label: '어둡게' },
-  { value: 'light', label: '밝게' },
+const THEMES: readonly { value: Theme; label: string; icon: ReactNode }[] = [
+  { value: 'dark', label: '어둡게', icon: <Glyph name="moon" /> },
+  { value: 'light', label: '밝게', icon: <Glyph name="sun" /> },
 ];
 
 export type UpdatePreset = (change: (preset: Preset) => Preset) => void;
@@ -120,7 +120,7 @@ export function App() {
               />
             )}
             {/* 지금 프리셋에 하는 일만 밖에 둔다. 지우기는 되돌릴 수 없어서 관리 창 안에만 있다. */}
-            {/* 뜻이 널리 통하는 셋은 그림으로 줄인다. 올리면 이름이 뜬다. */}
+            {/* 그림 단추다. 올리면 이름이 뜬다. */}
             <button
               type="button"
               className="btn ic"
@@ -150,13 +150,15 @@ export function App() {
             </button>
             <button
               type="button"
-              className="btn"
+              className="btn ic"
+              aria-label="프리셋 관리"
+              title="프리셋 관리"
               onClick={() => {
                 setRenaming(null);
                 setManaging(true);
               }}
             >
-              관리
+              <Glyph name="gear" />
             </button>
           </div>
           <div className="tools">
