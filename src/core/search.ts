@@ -84,16 +84,12 @@ export function engravingPool(preset: Preset): PoolItem[] {
   });
 }
 
-export function utilityCount(preset: Preset): number {
-  return whole(preset.utility, 0, SLOT_COUNT);
-}
-
-/** 딜 각인이 쓸 칸 단계들. 딜과 무관한 각인은 단계가 낮은 칸부터 가져간다고 본다. */
+/** 각인을 꽂을 칸 단계들 — 높은 것부터. 다섯 칸을 전부 딜 각인에 쓴다. */
 export function damageSlots(preset: Preset): number[] {
   return preset.slots
     .map((level) => Math.max(0, Math.round(level)))
     .sort((a, b) => b - a)
-    .slice(0, SLOT_COUNT - utilityCount(preset));
+    .slice(0, SLOT_COUNT);
 }
 
 export function petOptions(pet: Preset['pet']): (Stat | 'none')[] {

@@ -135,9 +135,16 @@ export function canBeCandidate(item: EngravingDef): boolean {
   return item.group !== 'other';
 }
 
-/** 처음 열었을 때의 설정. 상시는 후보, 조건부는 비중 0(안 씀), 기타는 제외에서 시작한다. */
+/**
+ * 잘 안 쓰여서 처음부터 제외해 두는 각인. 쓰려면 역할을 후보로 바꾸면 된다.
+ * 에테르 포식자 — 에테르를 주워 중첩을 쌓아야 해서 레이드에서 유지하기 어렵다.
+ */
+const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['ether-predator']);
+
+/** 처음 열었을 때의 설정. 상시는 후보, 조건부는 비중 0(안 씀), 기타와 잘 안 쓰이는 것은 제외에서 시작한다. */
 export function defaultSetting(item?: EngravingDef): EngravingSetting {
-  return { book: 0, role: item && !canBeCandidate(item) ? 'excluded' : 'candidate', share: 0 };
+  const off = item != null && (!canBeCandidate(item) || OFF_BY_DEFAULT.has(item.id));
+  return { book: 0, role: off ? 'excluded' : 'candidate', share: 0 };
 }
 
 export function settingOf(engravings: Record<string, EngravingSetting>, id: string): EngravingSetting {

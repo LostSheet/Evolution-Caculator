@@ -6,7 +6,6 @@ import {
   HUMAN_SUPPORTERS,
   POINT_MAX,
   RATE_GUESS,
-  SLOT_COUNT,
   SLOT_MAX,
   STATS,
   STAT_LABEL,
@@ -354,6 +353,42 @@ function Supporters({
   );
 }
 
+/** 다섯 칸이 놓이는 자리(칸의 가운데, px) — 1번이 맨 위고 시계 방향이다. styles.css의 .wheel과 짝이다. */
+const WHEEL: readonly { x: number; y: number }[] = [
+  { x: 88, y: 28 },
+  { x: 146, y: 66 },
+  { x: 124, y: 124 },
+  { x: 52, y: 124 },
+  { x: 30, y: 66 },
+];
+const ORB = 48;
+const LEVELS = Array.from({ length: SLOT_MAX + 1 }, (_, level) => level);
+
+/**
+ * 칸 단계 — 게임의 각인 판처럼 다섯 칸을 둥글게 놓는다. 칸을 누르면 단계를 고른다.
+ * 단계가 있는 칸은 금색이다. 칸 옆의 작은 숫자는 칸 번호로, 고른 점의 '칸' 열과 같은 번호다.
+ */
+function SlotWheel({ slots, onChange }: { slots: Slots; onChange: (slot: number, level: number) => void }) {
+  return (
+    <div className="wheel" role="group" aria-label="칸 단계">
+      {slots.map((level, slot) => (
+        <span key={slot} className={`orb ${level > 0 ? 'lit' : ''}`} style={{ left: WHEEL[slot].x - ORB / 2, top: WHEEL[slot].y - ORB / 2 }}>
+          <select aria-label={`${slot + 1}번 칸 단계`} value={level} onChange={(event) => onChange(slot, Number(event.currentTarget.value))}>
+            {LEVELS.map((value) => (
+              <option key={value} value={value}>
+                Lv.{value}
+              </option>
+            ))}
+          </select>
+          <span className="no n" aria-hidden="true">
+            {slot + 1}
+          </span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 const ROW_KIND_LABEL: Record<Row['kind'], string> = {
   fixed: '고정 수치',
   crit: '치적 연동',
@@ -514,24 +549,12 @@ export function Setup({
           각인
           {lockedOver && <small className="warn-t">고정이 칸보다 많음</small>}
         </h2>
-        <div className="line">
+        <div className="slots">
           <span className="lbl">칸 단계</span>
-          {preset.slots.map((level, slot) => (
-            <LevelSelect
-              key={slot}
-              label={`${slot + 1}번 칸 단계`}
-              max={SLOT_MAX}
-              value={level}
-              onChange={(next) =>
-                update((p) => ({ ...p, slots: p.slots.map((was, i) => (i === slot ? next : was)) as Slots }))
-              }
-            />
-          ))}
-        </div>
-        <div className="line">
-          <span className="lbl">딜 아닌 각인</span>
-          <LevelSelect label="딜 아닌 각인 수" max={SLOT_COUNT} value={preset.utility} onChange={(utility) => update((p) => ({ ...p, utility }))} />
-          <span className="lbl">개</span>
+          <SlotWheel
+            slots={preset.slots}
+            onChange={(slot, next) => update((p) => ({ ...p, slots: p.slots.map((was, i) => (i === slot ? next : was)) as Slots }))}
+          />
         </div>
         <table className="eng-t">
           <thead>

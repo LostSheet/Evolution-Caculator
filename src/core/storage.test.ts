@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { applyRateGuess, defaultSupports } from './constants';
-import { defaultPreset, readStore, sanitizePreset, supportEdits, withBase, withBooks } from './storage';
+import { ENGRAVINGS, defaultSetting, settingOf } from './engravings';
+import { engravingPool, search } from './search';
+import { defaultPreset, freshStore, readStore, sanitizePreset, supportEdits, withBase, withBooks } from './storage';
 
 const buffsOf = (buffs: unknown) => sanitizePreset({ id: 'a', name: '가', buffs })?.buffs;
 
@@ -148,10 +150,10 @@ describe('특성 기본값은 전체가 같이 쓴다', () => {
   const base = (crit: number, spec = 76, swift = 76, prow = 76) => ({ crit, spec, swift, prow });
 
   it('프리셋의 기본값을 공용 값에 맞춘다. 다른 것은 건드리지 않는다', () => {
-    const preset = { ...defaultPreset('가'), base: base(90), utility: 2 };
+    const preset = { ...defaultPreset('가'), base: base(90), pet: 'swift' as const };
     const out = withBase(preset, base(76, 80));
     expect(out.base).toEqual(base(76, 80));
-    expect(out.utility).toBe(2);
+    expect(out.pet).toBe('swift');
     expect(out.name).toBe('가');
   });
 
@@ -176,3 +178,59 @@ describe('특성 기본값은 전체가 같이 쓴다', () => {
     expect(readStore({ presets: [{ id: 'a', name: '가' }] }).base).toEqual(base(76));
   });
 });
+
+describe('처음 여는 저장소', () => {
+  const store = freshStore();
+
+  it('직업마다의 프리셋이 깔려 있다 — 트레이서와 발키리가 맨 위', () => {
+    expect(store.presets.map((preset) => preset.name)).toEqual([
+      '셀레스티얼 보우 트레이서', '빛의 기사 발키리', '질풍노도 기상술사', '상소 서머너',
+      '만월 소울이터', '업화 가나', '환각 환수사', '역천 기공',
+    ]);
+    expect(store.activeId).toBe(store.presets[0].id);
+    expect(new Set(store.presets.map((preset) => preset.id)).size).toBe(store.presets.length);
+    // 줄의 id도 프리셋 안에서 겹치지 않는다.
+    for (const preset of store.presets) expect(new Set(preset.rows.map((row) => row.id)).size).toBe(preset.rows.length);
+  });
+
+  it('유물 단계는 모든 각인이 4다', () => {
+    for (const def of ENGRAVINGS) expect(store.books[def.id], def.id).toBe(4);
+    for (const preset of store.presets) {
+      for (const def of ENGRAVINGS) expect(preset.engravings[def.id].book, `${preset.name} ${def.id}`).toBe(4);
+    }
+  });
+
+  it('깔린 프리셋은 전부 계산이 된다', () => {
+    for (const preset of store.presets) {
+      const result = search(preset, { supports: store.supports });
+      expect(result.lockedOver, preset.name).toBe(false);
+      expect(result.free.length, preset.name).toBeGreaterThan(0);
+    }
+  });
+
+  it('다시 읽어도 같은 저장소다', () => {
+    const again = readStore(JSON.parse(JSON.stringify(store)));
+    expect(again.presets).toEqual(store.presets);
+    expect(again.books).toEqual(store.books);
+  });
+});
+
+describe('처음부터 제외해 두는 각인', () => {
+  it('에테르 포식자는 제외에서 시작한다. 다른 상시 각인은 후보다', () => {
+    const role = (id: string) => defaultSetting(ENGRAVINGS.find((item) => item.id === id)).role;
+    expect(role('ether-predator')).toBe('excluded');
+    expect(role('magick-stream')).toBe('excluded');
+    for (const id of ['grudge', 'cursed-doll', 'mass-increase', 'adrenaline', 'keen-blunt-weapon', 'raid-captain', 'precise-dagger', 'spirit-absorption']) {
+      expect(role(id), id).toBe('candidate');
+    }
+    // 아무것도 안 적은 프리셋의 탐색에 에테르 포식자는 없다.
+    expect(settingOf({}, 'ether-predator').role).toBe('excluded');
+    expect(engravingPool(defaultPreset('가')).some((item) => item.id === 'ether-predator')).toBe(false);
+  });
+
+  it('후보로 적어 둔 저장분은 그대로 후보다', () => {
+    const preset = sanitizePreset({ id: 'a', name: '가', engravings: { 'ether-predator': { book: 4, role: 'candidate', share: 0 } } });
+    expect(preset?.engravings['ether-predator'].role).toBe('candidate');
+  });
+});
+

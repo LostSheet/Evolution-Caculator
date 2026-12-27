@@ -87,8 +87,6 @@ describe('붙잡아 둔 기준을 다시 만들기', () => {
     // 7단계 칸에 꽂혀 있던 각인이 있는데 7단계 칸이 없어졌다.
     expect(top.picks.some((item) => item.slotLevel === 7)).toBe(true);
     expect(remake(base({ slots: [5, 5, 0, 0, 0] }), top)).toBeNull();
-    // 딜 아닌 각인이 칸을 가져가 딜 각인용 칸이 모자란다.
-    expect(remake(base({ utility: 2 }), top)).toBeNull();
     // 포인트 합이 안 맞는 것은 후보가 아니다.
     expect(remake(base(), { ...top, points: { ...top.points, prow: top.points.prow + 1 } })).toBeNull();
   });

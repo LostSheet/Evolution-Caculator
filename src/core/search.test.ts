@@ -172,12 +172,6 @@ describe('탐색과 프론티어 (SPEC 9장)', () => {
     expect(over.front).toHaveLength(0);
     expect(over.total).toBe(0);
 
-    // 딜 아닌 각인 둘이면 딜 각인은 셋, 칸은 단계 높은 것부터 셋(7·7·0)을 쓴다.
-    const utility = search(s1({ utility: 2 }));
-    expect(utility.front.every((point) => point.cand.picks.length === 3)).toBe(true);
-    expect(utility.front.every((point) => point.cand.picks.filter((pick) => pick.slotLevel === 7).length === 2)).toBe(true);
-    expect(search(preset({ engravings: engr(S1_OWNED.slice(0, 4), 'locked'), utility: 2 })).lockedOver).toBe(true);
-
     // 조건부 각인은 비중이 0이면 탐색에 안 들어간다. 대가는 늘 붙는 몫이 있어 남는다.
     const zero = engravingPool(preset({ engravings: engr(['grudge', 'super-charge', 'ambush-master'], 'candidate', { share: 0 }) }));
     expect(zero.map((item) => item.id)).toEqual(['grudge', 'ambush-master']);

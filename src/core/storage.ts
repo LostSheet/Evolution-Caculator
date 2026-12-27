@@ -5,7 +5,6 @@ import {
   CRIT_SYNERGY,
   HUMAN_SUPPORTERS,
   POINT_MAX,
-  SLOT_COUNT,
   SLOT_MAX,
   STATS,
   SUPPORTER_IDS,
@@ -14,6 +13,7 @@ import {
   defaultSupports,
   noWeights,
 } from './constants';
+import { DEFAULT_PRESETS } from './defaults';
 import { ENGRAVINGS, canBeCandidate, defaultSetting, hasShare, type EngravingDef } from './engravings';
 import type { EngravingSetting, Preset, Role, Row, Slots, Stat, SupportBuff, SupportSpecs, SupporterId } from './types';
 
@@ -65,7 +65,6 @@ export function defaultPreset(name: string): Preset {
     slots: [0, 0, 0, 0, 0],
     // 비어 있으면 전부 기본값이다 — 상시는 후보, 조건부는 비중 0.
     engravings: {},
-    utility: 0,
     cond: { critMin: null, atkMin: null, moveMin: null },
   };
 }
@@ -270,16 +269,23 @@ export function sanitizePreset(raw: unknown): Preset | null {
     preset.slots = [0, 1, 2, 3, 4].map((index) => int((raw.slots as unknown[])[index], 0, SLOT_MAX, 0)) as Slots;
   }
   preset.engravings = sanitizeEngravings(raw);
-  preset.utility = int(raw.utility, 0, SLOT_COUNT, 0);
   if (isObject(raw.cond)) {
     preset.cond = { critMin: nullable(raw.cond.critMin), atkMin: nullable(raw.cond.atkMin), moveMin: nullable(raw.cond.moveMin) };
   }
   return preset;
 }
 
-function freshStore(): Store {
-  const preset = defaultPreset('새 프리셋');
-  return { version: VERSION, activeId: preset.id, theme: 'dark', books: {}, base: { ...preset.base }, supports: defaultSupports(), presets: [preset] };
+/**
+ * 처음 여는 저장소. 직업마다의 프리셋(defaults.ts)이 깔려 있고, 유물 단계는 모든 각인이 4다 —
+ * 각인서는 사람마다 달라서, 다 모은 것을 기준으로 두고 저마다 낮추게 한다.
+ */
+export function freshStore(): Store {
+  const books: Record<string, number> = {};
+  for (const def of ENGRAVINGS) books[def.id] = BOOK_MAX;
+  const base: Record<Stat, number> = { crit: 76, spec: 76, swift: 76, prow: 76 };
+  const read = DEFAULT_PRESETS.map(sanitizePreset).filter((preset): preset is Preset => preset !== null);
+  const presets = (read.length > 0 ? read : [defaultPreset('새 프리셋')]).map((preset) => withBase(withBooks(preset, books), base));
+  return { version: VERSION, activeId: presets[0].id, theme: 'dark', books, base, supports: defaultSupports(), presets };
 }
 
 /**

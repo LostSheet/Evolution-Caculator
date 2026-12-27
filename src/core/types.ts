@@ -85,8 +85,6 @@ export interface Preset {
   slots: Slots;
   /** 각인 id → 설정. 없는 id는 기본값으로 읽는다. */
   engravings: Record<string, EngravingSetting>;
-  /** 딜과 무관한 각인이 차지하는 칸 수 0~5. 단계가 낮은 칸부터 가져간다고 본다. */
-  utility: number;
   cond: { critMin: number | null; atkMin: number | null; moveMin: number | null };
 }
 
