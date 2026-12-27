@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Preset } from '../core/types';
+import { Glyph } from './glyphs';
 
 interface Props {
   presets: readonly Preset[];
@@ -114,14 +115,27 @@ export function PresetManager({ presets, activeId, missing, onSelect, onRename, 
                   </>
                 ) : (
                   <>
-                    <button type="button" className="btn sm" onClick={() => setRenaming({ id: item.id, name: item.name })}>
-                      이름
+                    <button
+                      type="button"
+                      className="btn sm ic"
+                      aria-label={`${item.name} 이름 바꾸기`}
+                      title="이름 바꾸기"
+                      onClick={() => setRenaming({ id: item.id, name: item.name })}
+                    >
+                      <Glyph name="pencil" />
                     </button>
-                    <button type="button" className="btn sm" onClick={() => onDuplicate(item.id)}>
-                      복제
+                    <button type="button" className="btn sm ic" aria-label={`${item.name} 복제`} title="복제" onClick={() => onDuplicate(item.id)}>
+                      <Glyph name="copy" />
                     </button>
-                    <button type="button" className="btn sm" disabled={presets.length <= 1} onClick={() => setConfirming(item.id)}>
-                      삭제
+                    <button
+                      type="button"
+                      className="btn sm ic"
+                      aria-label={`${item.name} 삭제`}
+                      title="삭제"
+                      disabled={presets.length <= 1}
+                      onClick={() => setConfirming(item.id)}
+                    >
+                      <Glyph name="trash" />
                     </button>
                   </>
                 )}
@@ -130,8 +144,8 @@ export function PresetManager({ presets, activeId, missing, onSelect, onRename, 
           })}
         </ul>
         <div className="pm-foot">
-          <button type="button" className="btn" onClick={onNew}>
-            + 새 프리셋
+          <button type="button" className="btn with-ic" onClick={onNew}>
+            <Glyph name="plus" />새 프리셋
           </button>
           <button type="button" className="btn" disabled={missing === 0} onClick={onRestore}>
             기본 프리셋 불러오기{missing > 0 && <span className="n"> {missing}</span>}

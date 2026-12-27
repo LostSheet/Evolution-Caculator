@@ -16,6 +16,7 @@ import {
 } from '../core/storage';
 import type { Preset, Stat, SupportBuff, SupporterId } from '../core/types';
 import { Seg } from './controls';
+import { Glyph } from './glyphs';
 import { PresetManager } from './PresetManager';
 import { Results } from './Results';
 import { Setup } from './Setup';
@@ -119,28 +120,33 @@ export function App() {
               />
             )}
             {/* 지금 프리셋에 하는 일만 밖에 둔다. 지우기는 되돌릴 수 없어서 관리 창 안에만 있다. */}
+            {/* 뜻이 널리 통하는 셋은 그림으로 줄인다. 올리면 이름이 뜬다. */}
             <button
               type="button"
-              className="btn"
+              className="btn ic"
+              aria-label="새 프리셋"
+              title="새 프리셋"
               onClick={() => {
                 setRenaming(null);
                 setStore(addPreset);
               }}
             >
-              새로
+              <Glyph name="plus" />
             </button>
             <button
               type="button"
-              className="btn"
+              className="btn ic"
+              aria-label="복제"
+              title="복제"
               onClick={() => {
                 setRenaming(null);
                 setStore((prev) => duplicatePreset(prev, prev.activeId));
               }}
             >
-              복제
+              <Glyph name="copy" />
             </button>
-            <button type="button" className="btn" onClick={() => setRenaming(preset.name)}>
-              이름
+            <button type="button" className="btn ic" aria-label="이름 바꾸기" title="이름 바꾸기" onClick={() => setRenaming(preset.name)}>
+              <Glyph name="pencil" />
             </button>
             <button
               type="button"
