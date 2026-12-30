@@ -1524,76 +1524,100 @@ h2 .seg button.on {
   border-left: 1px solid var(--line-strong);
 }
 
-/* 고른 세팅의 각인 — 게임의 각인 판처럼 다섯 칸을 놓는다. 자리는 Pentagon.tsx의 SEATS */
+/* 고른 세팅의 각인 — 게임의 각인 판처럼 다섯을 둘러 놓는다. 자리는 Pentagon.tsx의 CENTER · OUTER · INNER */
 .penta {
   position: relative;
-  width: 100%;
-  max-width: 312px;
+  width: 244px;
   height: 192px;
   margin: 0 auto;
 }
 
-.penta svg {
+/* 칸 단계가 놓이는 안쪽 고리 */
+.penta::before {
+  content: '';
   position: absolute;
-  inset: 0;
-}
-
-.penta line {
-  stroke: var(--line-strong);
-  stroke-width: 1;
-}
-
-.penta .lv {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--ink3);
-  background: var(--solid);
+  left: 89px;
+  top: 69px;
+  width: 66px;
+  height: 66px;
   border: 1px solid var(--line-strong);
   border-radius: 50%;
-  transform: translate(-50%, -50%);
 }
 
-/* 단계가 있는 칸 */
-.penta .lv.lit {
-  font-weight: 600;
-  color: var(--gold-t);
-  border-color: var(--gold);
-}
-
-.penta .eng {
+.penta .seat {
   position: absolute;
   width: 0;
   height: 0;
 }
 
-.penta .ico {
+.penta .ball {
   position: absolute;
-  left: -14px;
-  top: -14px;
-  width: 28px;
-  height: 28px;
-  margin: 0;
+  left: -22px;
+  top: -22px;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  background: var(--solid);
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
 }
 
+.penta .ball .ico {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  border-radius: 50%;
+}
+
+.penta .lv {
+  position: absolute;
+  padding: 0 5px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 15px;
+  color: var(--ink3);
+  background: var(--solid);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  transform: translate(-50%, -50%);
+}
+
+/* 단계가 있는 칸 */
+.penta .lit .ball {
+  border-color: var(--gold);
+}
+
+.penta .lit .lv {
+  font-weight: 600;
+  color: var(--gold-t);
+  border-color: var(--gold);
+}
+
+/* 이름 — 짧으면 구슬 가운데에 서고, 구슬보다 길면 바깥쪽으로만 뻗는다 */
 .penta .nm {
   position: absolute;
-  top: 15px;
-  left: 0;
+  top: 24px;
+  min-width: 44px;
   font-size: 13px;
-  line-height: 18px;
+  line-height: 17px;
+  text-align: center;
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 
-/* 맨 위 칸은 이름이 그림 위에 선다 */
-.penta .eng.up .nm {
-  top: -34px;
+.penta .east .nm {
+  left: -22px;
+}
+
+.penta .west .nm {
+  right: -22px;
+}
+
+/* 맨 위 칸은 이름이 구슬 위에 선다 */
+.penta .up .nm {
+  top: -41px;
+  left: 0;
+  transform: translateX(-50%);
 }
 
 .d-nums {
