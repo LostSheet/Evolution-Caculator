@@ -125,7 +125,7 @@ describe('혼돈 코어와 요리 (SPEC 5.1 · 7.1)', () => {
 
   it('설명에는 계산에 안 넣는 효과도 나온다 — 합계에는 안 들어간다', () => {
     const steps = (id: CoreId, grade: 'relic' | 'ancient') =>
-      coreSteps(coreOf(id)!, { id, grade, points: 20 }).map((step) => [step.label, step.values.length, step.rest ? `${step.rest.label} ${step.rest.value ?? ''}`.trim() : null]);
+      coreSteps(coreOf(id)!, { id, grade, points: 20 }).map((step) => [step.label, step.values.length, step.rest.map((item) => `${item.label} ${item.value}`.trim()).join(' · ') || null]);
     expect(steps('dazzling', 'ancient')).toEqual([
       ['10P', 1, null],
       ['14P', 0, '적에게 주는 피해 +0.5%'],
@@ -133,8 +133,20 @@ describe('혼돈 코어와 요리 (SPEC 5.1 · 7.1)', () => {
       ['18 · 19 · 20P', 0, '적에게 주는 피해 +0.16%'],
     ]);
     expect(steps('deadly-mark', 'relic')[2]).toEqual(['17P', 1, '무력화 피해량 +4%']);
-    // 계산에 들어가는 코어는 네 줄이 다 찬다.
-    for (const def of CORES.filter(coreCounts)) for (const grade of ['relic', 'ancient'] as const) expect(steps(def.id, grade), def.name).toHaveLength(4);
+    // 어느 코어든 네 줄이 다 찬다 — 빠뜨린 효과가 없다.
+    for (const def of CORES) for (const grade of ['relic', 'ancient'] as const) expect(steps(def.id, grade), def.name).toHaveLength(4);
+  });
+
+  it('등급을 안 고르는 코어는 고대 값을 괄호에 같이 적고, 닿은 포인트가 없다', () => {
+    const steps = coreSteps(coreOf('burning')!, null);
+    expect(steps.every((step) => !step.reached && step.values.length === 0)).toBe(true);
+    expect(steps[2].rest).toEqual([
+      { label: '보스 이상 적에게 주는 피해', value: '+1% (고대 +2%)' },
+      { label: '화상 피해량', value: '+100% (고대 +150%)' },
+    ]);
+    // 등급에 따라 다른 것은 17P뿐이다.
+    for (const def of CORES) for (const key of ['p10', 'p14', 'p18'] as const) for (const item of def.rest?.[key] ?? []) expect(item.ancient, def.name).toBeUndefined();
+    for (const def of CORES) for (const item of def.rest?.p17 ?? []) expect(item.ancient, def.name).toBeDefined();
   });
 
   it('계산에 안 들어가는 코어는 무엇을 골라도 안 낀 것과 같다', () => {
@@ -150,8 +162,8 @@ describe('혼돈 코어와 요리 (SPEC 5.1 · 7.1)', () => {
     for (const def of CORES) {
       const at = (grade: 'relic' | 'ancient') => coreSteps(def, { id: def.id, grade, points: 20 });
       at('relic').forEach((step, i) => {
-        if (step.label === '17P') expect(step.values).not.toEqual(at('ancient')[i].values);
-        else expect(step.values).toEqual(at('ancient')[i].values);
+        if (step.label === '17P') expect(step, def.name).not.toEqual(at('ancient')[i]);
+        else expect(step, def.name).toEqual(at('ancient')[i]);
       });
     }
   });

@@ -30,7 +30,7 @@ import {
   coreOf,
   coreSteps,
   coreTotals,
-  type CoreRest,
+  type CoreStep,
 } from '../core/cores';
 import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, canBeCandidate, hasShare, isUsable, settingOf } from '../core/engravings';
 import { FOODS } from '../core/foods';
@@ -414,8 +414,8 @@ function SlotWheel({ slots, onChange }: { slots: Slots; onChange: (slot: number,
 }
 
 /** 코어가 올리는 것들을 한 줄로 — `공속 +3% · 치명타 피해 +4.2%`. 계산에 안 넣는 것(rest)은 다음 줄에 흐리게. */
-function CoreValues({ values, rest = null, each }: { values: ReturnType<typeof coreTotals>; rest?: CoreRest | null; each?: boolean }) {
-  if (values.length === 0 && !rest) return <>—</>;
+function CoreValues({ values, rest = [], each }: { values: ReturnType<typeof coreTotals>; rest?: CoreStep['rest']; each?: boolean }) {
+  if (values.length === 0 && rest.length === 0) return <>—</>;
   return (
     <>
       {values.map(({ target, value }, index) => (
@@ -425,14 +425,33 @@ function CoreValues({ values, rest = null, each }: { values: ReturnType<typeof c
         </span>
       ))}
       {each && values.length > 0 && '씩'}
-      {rest && (
-        <span className="rest">
-          {rest.label}
-          {rest.value && <> <span className="n">{rest.value}</span></>}
+      {rest.map((item) => (
+        <span key={item.label + item.value} className="rest">
+          {item.label} <span className="n">{item.value}</span>
           {each && '씩'}
         </span>
-      )}
+      ))}
     </>
+  );
+}
+
+/** 포인트마다의 효과. 못 넘은 포인트와 계산에 안 넣는 효과는 흐리게. */
+function CoreTable({ steps }: { steps: CoreStep[] }) {
+  return (
+    <table className="core-t">
+      <tbody>
+        {steps.map((step) => (
+          <tr key={step.label} className={step.reached ? '' : 'yet'}>
+            <th scope="row" className="n">
+              {step.label}
+            </th>
+            <td>
+              <CoreValues values={step.values} rest={step.rest} each={step.label.includes('·')} />
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -462,7 +481,17 @@ function CoreLine({ slot, setting, onChange }: { slot: CoreSlot; setting: CoreSe
         options={CORE_OPTIONS[slot]}
         onChange={(id) => onChange({ id: id || null })}
       />
-      {def && !counts && <span className="idle">적용 안 됨</span>}
+      {def && !counts && (
+        <>
+          <span className="idle">적용 안 됨</span>
+          <Hint name={`${def.name} 효과`}>
+            <p>
+              <b>{def.name}</b>
+            </p>
+            <CoreTable steps={coreSteps(def, null)} />
+          </Hint>
+        </>
+      )}
       {def && counts && (
         <>
           <Seg label={`${label} 코어 등급`} value={setting.grade} options={GRADE_OPTIONS} onChange={(grade) => onChange({ grade })} />
@@ -483,20 +512,7 @@ function CoreLine({ slot, setting, onChange }: { slot: CoreSlot; setting: CoreSe
             <p>
               <CoreValues values={coreTotals(def, setting)} />
             </p>
-            <table className="core-t">
-              <tbody>
-                {coreSteps(def, setting).map((step, index, all) => (
-                  <tr key={step.label} className={step.reached ? '' : 'yet'}>
-                    <th scope="row" className="n">
-                      {step.label}
-                    </th>
-                    <td>
-                      <CoreValues values={step.values} rest={step.rest} each={index === all.length - 1 && step.label.includes('·')} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <CoreTable steps={coreSteps(def, setting)} />
           </Hint>
         </>
       )}
