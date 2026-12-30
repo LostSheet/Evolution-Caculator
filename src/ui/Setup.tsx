@@ -127,7 +127,7 @@ function newRow(kind: Row['kind']): Row {
 type LinkRow = Extract<Row, { kind: 'crit' | 'spec' }>;
 
 /**
- * 연동 줄의 '쿨감을 타지 않음'. 오래 남아 알아서 때리는 소환수처럼, 쿨이 줄어도 더 자주 나가지 않는 딜이다.
+ * 비례 줄의 '쿨감을 타지 않음'. 오래 남아 알아서 때리는 소환수처럼, 쿨이 줄어도 더 자주 나가지 않는 딜이다.
  * 일부 스킬이면 딜 비중을 잰 때의 쿨감도 받는다 — 전투에서 잰 비중은 시간으로 잰 것이라, 그걸로 되돌려야 한다.
  */
 function Pace({ row, change }: { row: LinkRow; change: (next: Row) => void }) {
@@ -391,9 +391,9 @@ function SlotWheel({ slots, onChange }: { slots: Slots; onChange: (slot: number,
 
 const ROW_KIND_LABEL: Record<Row['kind'], string> = {
   fixed: '고정 수치',
-  crit: '치적 연동',
-  speed: '속도 연동',
-  spec: '특성 연동',
+  crit: '치적 비례',
+  speed: '속도 비례',
+  spec: '특성 비례',
 };
 
 export function Setup({

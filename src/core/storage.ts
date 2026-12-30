@@ -149,7 +149,7 @@ const nullable = (value: unknown): number | null =>
 const text = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback);
 const isStat = (value: unknown): value is Stat => STATS.includes(value as Stat);
 
-/** 연동 줄의 '쿨감을 타지 않음'. 옛 꼴에는 없다 — 꺼진 것으로 읽는다. */
+/** 비례 줄의 '쿨감을 타지 않음'. 옛 꼴에는 없다 — 꺼진 것으로 읽는다. */
 const pace = (raw: Record<string, unknown>) => ({
   noCooldown: raw.noCooldown === true,
   atCooldown: Math.min(99, Math.max(0, finite(raw.atCooldown, 0))),

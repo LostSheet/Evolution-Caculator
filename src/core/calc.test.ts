@@ -28,7 +28,7 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     });
   });
 
-  it('V2 — 속도 연동 · 칸 단계 · 각인 단계', () => {
+  it('V2 — 속도 비례 · 칸 단계 · 각인 단계', () => {
     const p = preset({ rows: speedRows() });
     const m = evaluate(p, {
       points: { crit: 16, spec: 0, swift: 8, prow: 8 },
@@ -47,7 +47,7 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     });
   });
 
-  it('V3 — 치적 연동 · 치명타 시 피해 · 다중 치명타', () => {
+  it('V3 — 치적 비례 · 치명타 시 피해 · 다중 치명타', () => {
     const p = preset({
       rows: [fixed('critRate', 24), fixed('critHit', 8), fixed('bothSpeed', 14), critLink(55), critLink(150, 25, 100)],
     });
@@ -62,7 +62,7 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     });
   });
 
-  it('V4 — 특화 연동', () => {
+  it('V4 — 특화 비례', () => {
     const p = preset({ rows: [fixed('critRate', 9), fixed('bothSpeed', 14), specLink(225.76, 1835, 65)] });
     const picks = FIVE.map((id) => pick(id));
     close(evaluate(p, { points: { crit: 16, spec: 16, swift: 0, prow: 0 }, pet: 'spec', picks }), {
@@ -89,7 +89,7 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     expect(hit(pick('grudge', 0, 4, 0))).toBeCloseTo(base, 12);
   });
 
-  it('특성 연동 — 특화가 아닌 특성도 따라간다', () => {
+  it('특성 비례 — 특화가 아닌 특성도 따라간다', () => {
     // 신속 1당 주는 피해 +0.15% → 신속 1000일 때 +150%.
     const at = (swift: number, ...rows: ReturnType<typeof fixed>[]) =>
       evaluate(preset({ rows }), { points: { crit: 16, spec: 0, swift, prow: 16 - swift }, pet: 'none' as const, picks: [] });
@@ -144,7 +144,7 @@ describe('후보 하나의 평가 (SPEC 9장)', () => {
     expect(low).toBeLessThan(0.6);
     expect(high).toBeGreaterThan(0.6);
 
-    // 치적 연동 줄에서도 같다.
+    // 치적 비례 줄에서도 같다.
     const crit = at(8, still(critLink(0, 50, 100)));
     expect(crit.dps).toBeCloseTo(crit.hit * (0.5 / crit.cdRemain + 0.5), 9);
   });

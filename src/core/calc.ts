@@ -41,11 +41,11 @@ interface LinkedRow {
   bonus: number;
   /** 일부 스킬이면 효과를 걷어낸 몫, 전체면 1. */
   weight: number;
-  /** 특성 연동의 기준 수치. 치적 연동에는 안 쓴다. */
+  /** 특성 비례의 기준 수치. 치적 비례에는 안 쓴다. */
   atSpec: number;
-  /** 특성 연동이 따라가는 특성 — 0 치명 · 1 특화 · 2 신속 · 3 기량. 치적 연동에는 안 쓴다. */
+  /** 특성 비례가 따라가는 특성 — 0 치명 · 1 특화 · 2 신속 · 3 기량. 치적 비례에는 안 쓴다. */
   stat: 0 | 1 | 2 | 3;
-  /** 치적 연동만 — 이 줄이 걸리는 스킬은 늘 치명타다. */
+  /** 치적 비례만 — 이 줄이 걸리는 스킬은 늘 치명타다. */
   always: boolean;
   /** 이 줄이 걸리는 딜은 쿨감으로 빨라지지 않는다. */
   still: boolean;
@@ -193,7 +193,7 @@ export function compile(preset: Preset, support: SupportState = NO_SUPPORT): Com
       specRows.push({ bonus, weight, atSpec, stat, always: false, still: row.noCooldown === true });
     }
   }
-  // 치적 연동. 일부 스킬이면 잰 딜 비중에서 이 줄의 효과를 걷어낸다 — 잰 때 그 스킬들은 이미 보너스를 받고 있었고,
+  // 치적 비례. 일부 스킬이면 잰 딜 비중에서 이 줄의 효과를 걷어낸다 — 잰 때 그 스킬들은 이미 보너스를 받고 있었고,
   // 항상 치명타라면 남들보다 치명타 기댓값도 높았다. 잰 때의 치명타 피해는 고정 줄과 버프만으로 본다.
   const m0 = Math.max(BASE_CRIT_DAMAGE + fixed.critDamage, 100) / 100;
   const k0 = (1 + fixed.critHit / 100) * synergyK;
