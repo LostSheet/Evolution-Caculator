@@ -14,9 +14,11 @@ import {
   defaultSupports,
   noWeights,
 } from './constants';
+import { CORE_GRADES, CORE_POINTS, CORE_SLOTS, coreOf, defaultCores } from './cores';
 import { DEFAULT_PRESETS } from './defaults';
 import { ENGRAVINGS, canBeCandidate, defaultSetting, hasShare, type EngravingDef } from './engravings';
-import type { EngravingSetting, Preset, Role, Row, Slots, Stat, SupportBuff, SupportSpecs, SupporterId } from './types';
+import { FOODS } from './foods';
+import type { CoreId, Cores, EngravingSetting, Preset, Role, Row, Slots, Stat, SupportBuff, SupportSpecs, SupporterId } from './types';
 
 const KEY = 'arkcalc.v3';
 const BROKEN_KEY = 'arkcalc.v3.broken';
@@ -61,7 +63,8 @@ export function defaultPreset(name: string): Preset {
     range: { crit: [0, POINT_MAX], spec: [0, 0], swift: [0, POINT_MAX], prow: [0, POINT_MAX] },
     pet: 'auto',
     // 레이드에서는 거의 늘 받는 것들이라 켠 채로 시작한다. 서포터는 에아달린과 사람 서포터 넷을 똑같이.
-    buffs: { feast: 5, weights: weightsOf([...HUMAN_SUPPORTERS, 'eadalin']), synergyCount: { critRate: 0, critHit: 0 } },
+    buffs: { feast: 5, food: 'none', weights: weightsOf([...HUMAN_SUPPORTERS, 'eadalin']), synergyCount: { critRate: 0, critHit: 0 } },
+    cores: defaultCores(),
     rows: [],
     slots: [0, 0, 0, 0, 0],
     // 비어 있으면 전부 기본값이다 — 상시는 후보, 조건부는 비중 0.
@@ -223,6 +226,23 @@ function sanitizeEngravings(raw: Record<string, unknown>): Record<string, Engrav
   return out;
 }
 
+/** 저장된 혼돈 코어를 읽는다. 없거나 그 자리의 코어가 아니면 '그 외'다. */
+function sanitizeCores(raw: unknown): Cores {
+  const cores = defaultCores();
+  if (!isObject(raw)) return cores;
+  for (const slot of CORE_SLOTS) {
+    const item = raw[slot];
+    if (!isObject(item)) continue;
+    const def = coreOf(item.id as CoreId);
+    cores[slot] = {
+      id: def?.slot === slot ? def.id : null,
+      grade: CORE_GRADES.find((grade) => grade === item.grade) ?? cores[slot].grade,
+      points: CORE_POINTS.find((points) => points === item.points) ?? cores[slot].points,
+    };
+  }
+  return cores;
+}
+
 export function sanitizePreset(raw: unknown): Preset | null {
   if (!isObject(raw)) return null;
   const preset = defaultPreset(text(raw.name) || '새 프리셋');
@@ -254,8 +274,10 @@ export function sanitizePreset(raw: unknown): Preset | null {
     const counts = isObject(raw.buffs.synergyCount) ? raw.buffs.synergyCount : null;
     const percents = isObject(raw.buffs.synergy) ? raw.buffs.synergy : {};
     const fromPercent = (value: unknown, each: number) => int(Math.round(finite(value, 0) / each), 0, SYNERGY_MAX, 0);
+    const source = raw.buffs;
     preset.buffs = {
       feast,
+      food: FOODS.find((item) => item.id === source.food)?.id ?? 'none',
       weights,
       synergyCount: counts
         ? { critRate: int(counts.critRate, 0, SYNERGY_MAX, 0), critHit: int(counts.critHit, 0, SYNERGY_MAX, 0) }
@@ -265,6 +287,7 @@ export function sanitizePreset(raw: unknown): Preset | null {
           },
     };
   }
+  preset.cores = sanitizeCores(raw.cores);
   if (Array.isArray(raw.rows)) preset.rows = raw.rows.map(sanitizeRow).filter((row): row is Row => row !== null);
   if (Array.isArray(raw.slots)) {
     preset.slots = [0, 1, 2, 3, 4].map((index) => int((raw.slots as unknown[])[index], 0, SLOT_MAX, 0)) as Slots;

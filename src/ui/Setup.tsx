@@ -6,6 +6,7 @@ import {
   HUMAN_SUPPORTERS,
   POINT_MAX,
   RATE_GUESS,
+  ROW_KIND_LABEL,
   SLOT_MAX,
   STATS,
   STAT_LABEL,
@@ -17,11 +18,28 @@ import {
   defaultSupports,
   usesRateGuess,
 } from '../core/constants';
+import {
+  CORES,
+  CORE_GRADES,
+  CORE_GRADE_LABEL,
+  CORE_POINTS,
+  CORE_SLOTS,
+  CORE_SLOT_LABEL,
+  CORE_TARGET_LABEL,
+  coreOf,
+  coreSteps,
+  coreTotals,
+} from '../core/cores';
 import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, canBeCandidate, hasShare, isUsable, settingOf } from '../core/engravings';
+import { FOODS } from '../core/foods';
 import { damageSlots } from '../core/search';
 import { newId, weightsOf } from '../core/storage';
 import type {
   Buffs,
+  CoreId,
+  CorePoints,
+  CoreSetting,
+  CoreSlot,
   EngravingSetting,
   FixedTarget,
   Pet,
@@ -37,7 +55,7 @@ import type {
   SupporterId,
 } from '../core/types';
 import type { UpdatePreset } from './App';
-import { Check, LevelSelect, NumInput, Seg, Select, Switch } from './controls';
+import { Check, Hint, LevelSelect, NumInput, Seg, Select, Switch } from './controls';
 import { EngravingIcon, StatIcon, SupporterIcon } from './icons';
 
 const LINK_STATS: readonly { value: Stat; label: string }[] = STATS.map((value) => ({ value, label: STAT_LABEL[value] }));
@@ -76,6 +94,10 @@ const FEASTS: readonly { value: '0' | '5' | '6'; label: string }[] = [
   { value: '5', label: '5%' },
   { value: '6', label: '6%' },
 ];
+
+const FOOD_OPTIONS = FOODS.map((item) => ({ value: item.id, label: item.label }));
+const GRADE_OPTIONS = CORE_GRADES.map((value) => ({ value, label: CORE_GRADE_LABEL[value] }));
+const POINT_OPTIONS = CORE_POINTS.map((value) => ({ value: String(value), label: String(value) }));
 
 const FIXED_TARGETS: readonly { value: FixedTarget; label: string }[] = [
   { value: 'critRate', label: '치명타 적중률' },
@@ -366,7 +388,7 @@ const LEVELS = Array.from({ length: SLOT_MAX + 1 }, (_, level) => level);
 
 /**
  * 칸 단계 — 게임의 각인 판처럼 다섯 칸을 둥글게 놓는다. 칸을 누르면 단계를 고른다.
- * 단계가 있는 칸은 금색이다. 칸 옆의 작은 숫자는 칸 번호로, 고른 점의 '칸' 열과 같은 번호다.
+ * 단계가 있는 칸은 금색이다. 칸 옆의 작은 숫자는 칸 번호로, 고른 점의 '기준과 다른 것'이 말하는 번호다.
  */
 function SlotWheel({ slots, onChange }: { slots: Slots; onChange: (slot: number, level: number) => void }) {
   return (
@@ -389,12 +411,76 @@ function SlotWheel({ slots, onChange }: { slots: Slots; onChange: (slot: number,
   );
 }
 
-const ROW_KIND_LABEL: Record<Row['kind'], string> = {
-  fixed: '고정 수치',
-  crit: '치적 비례',
-  speed: '속도 비례',
-  spec: '특성 비례',
-};
+/** 코어가 올리는 것들을 한 줄로 — `공속 +3% · 치명타 피해 +4.2%`. */
+function CoreValues({ values, each }: { values: ReturnType<typeof coreTotals>; each?: boolean }) {
+  if (values.length === 0) return <>—</>;
+  return (
+    <>
+      {values.map(({ target, value }, index) => (
+        <span key={target}>
+          {index > 0 && ' · '}
+          {CORE_TARGET_LABEL[target]} <b className="n">+{value}%</b>
+        </span>
+      ))}
+      {each && '씩'}
+    </>
+  );
+}
+
+/** 혼돈 코어 한 자리. 순위를 바꾸는 효과가 없는 코어는 '그 외'로 두고, 그때는 등급과 포인트를 묻지 않는다. */
+function CoreLine({ slot, setting, onChange }: { slot: CoreSlot; setting: CoreSetting; onChange: (patch: Partial<CoreSetting>) => void }) {
+  const label = CORE_SLOT_LABEL[slot];
+  const def = coreOf(setting.id);
+  return (
+    <div className="line core">
+      <span className="lbl">{label}</span>
+      <Select
+        label={`혼돈의 ${label} 코어`}
+        className="core-n"
+        value={setting.id ?? ''}
+        options={[{ value: '' as CoreId | '', label: '그 외' }, ...CORES.filter((item) => item.slot === slot).map((item) => ({ value: item.id as CoreId | '', label: item.name }))]}
+        onChange={(id) => onChange({ id: id || null })}
+      />
+      {def && (
+        <>
+          <Seg label={`${label} 코어 등급`} value={setting.grade} options={GRADE_OPTIONS} onChange={(grade) => onChange({ grade })} />
+          <Select
+            label={`${label} 코어 포인트`}
+            className="lvl n"
+            value={String(setting.points)}
+            options={POINT_OPTIONS}
+            onChange={(points) => onChange({ points: Number(points) as CorePoints })}
+          />
+          <span className="lbl">P</span>
+          <Hint name={`${def.name} 효과`}>
+            <p>
+              <b>
+                {def.name} · {CORE_GRADE_LABEL[setting.grade]} {setting.points}P
+              </b>
+            </p>
+            <p>
+              <CoreValues values={coreTotals(def, setting)} />
+            </p>
+            <table className="core-t">
+              <tbody>
+                {coreSteps(def, setting).map((step, index, all) => (
+                  <tr key={step.label} className={step.reached ? '' : 'yet'}>
+                    <th scope="row" className="n">
+                      {step.label}
+                    </th>
+                    <td>
+                      <CoreValues values={step.values} each={index === all.length - 1 && step.label.includes('·')} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Hint>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function Setup({
   preset,
@@ -510,7 +596,7 @@ export function Setup({
 
       <div className="sec">
         <h2>효과</h2>
-        {/* 만찬은 더하고 빼는 줄이 아니다 — 늘 맨 위에 서 있다. */}
+        {/* 만찬 · 요리 · 혼돈 코어는 더하고 빼는 줄이 아니다 — 늘 맨 위에 서 있다. */}
         <div className="line">
           <span className="lbl">만찬 공이속</span>
           <Seg
@@ -520,6 +606,19 @@ export function Setup({
             onChange={(value) => setBuffs({ feast: Number(value) as Buffs['feast'] })}
           />
         </div>
+        <div className="line">
+          <span className="lbl">요리</span>
+          <Seg label="요리" value={preset.buffs.food} options={FOOD_OPTIONS} onChange={(food) => setBuffs({ food })} />
+        </div>
+        <h3>혼돈 코어</h3>
+        {CORE_SLOTS.map((slot) => (
+          <CoreLine
+            key={slot}
+            slot={slot}
+            setting={preset.cores[slot]}
+            onChange={(patch) => update((p) => ({ ...p, cores: { ...p.cores, [slot]: { ...p.cores[slot], ...patch } } }))}
+          />
+        ))}
         {preset.rows.map((row) => {
           const change = (next: Row) => setRows((rows) => rows.map((item) => (item.id === row.id ? next : item)));
           return (

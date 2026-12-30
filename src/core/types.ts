@@ -59,6 +59,8 @@ export type SupportSpecs = Record<SupporterId, SupportBuff[]>;
 export interface Buffs {
   /** 만찬의 공격·이동 속도 %. */
   feast: 0 | 5 | 6;
+  /** 개인 요리. 만찬과 같이 걸린다. */
+  food: FoodId;
   /**
    * 서포터마다의 가중치. 0이면 같이 가지 않는 서포터다.
    * 전체 평균은 이 값으로 가중해서 내고, 손해는 0이 아닌 서포터 전부에서 본다.
@@ -71,6 +73,23 @@ export interface Buffs {
   synergyCount: { critRate: number; critHit: number };
 }
 
+/** 요리 — 없음 · 공속 3% · 이속 3% · 무기 공격력 1% · 2%. */
+export type FoodId = 'none' | 'atk3' | 'move3' | 'weapon1' | 'weapon2';
+
+/** 혼돈 코어의 자리 — 해 · 달 · 별. */
+export type CoreSlot = 'sun' | 'moon' | 'star';
+export type CoreId = 'dazzling' | 'nimble' | 'flowing-mana' | 'crushing' | 'attack' | 'speed';
+export type CoreGrade = 'relic' | 'ancient';
+export type CorePoints = 10 | 14 | 17 | 18 | 19 | 20;
+
+/** 한 자리에 낀 코어. id가 null이면 '그 외' — 순위를 바꾸는 효과가 없는 코어다. */
+export interface CoreSetting {
+  id: CoreId | null;
+  grade: CoreGrade;
+  points: CorePoints;
+}
+export type Cores = Record<CoreSlot, CoreSetting>;
+
 export type Slots = [number, number, number, number, number];
 export type Points = Record<Stat, number>;
 
@@ -81,6 +100,8 @@ export interface Preset {
   range: Record<Stat, [number, number]>;
   pet: Pet;
   buffs: Buffs;
+  /** 혼돈 코어. 직업 전용인 질서 코어는 효과 줄에 적는다. */
+  cores: Cores;
   rows: Row[];
   slots: Slots;
   /** 각인 id → 설정. 없는 id는 기본값으로 읽는다. */

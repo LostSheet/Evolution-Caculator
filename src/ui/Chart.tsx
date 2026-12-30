@@ -30,7 +30,7 @@ interface Props {
 
 const PAD = { left: 52, right: 18, top: 28, bottom: 46 };
 /** 그림 칸의 높이. 늘 이 높이다 — 기준이나 조건이 바뀌어도 아래 목록이 움직이지 않게. styles.css의 --top-h와 맞춘다. */
-const PLOT_HEIGHT = 280;
+const PLOT_HEIGHT = 310;
 /** 눈금 사이가 이보다 좁아지지 않게 한다. */
 const MIN_TICK_GAP = 46;
 const TICK_STEPS = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100];

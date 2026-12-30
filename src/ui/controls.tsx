@@ -188,7 +188,7 @@ const HINT_WIDTH = 320;
  * 설명은 늘 깔아 두지 않는다 — 물었을 때만 보인다. 바깥을 누르거나 Esc를 누르거나, 화면이 움직이면(스크롤 · 크기 변경) 닫힌다.
  * 말풍선은 body에 붙인다: 표 머리처럼 잘리거나 다른 것 밑에 깔리는 자리에서도 온전히 보인다.
  */
-export function Hint({ label, children }: { label: string; children: ReactNode }) {
+export function Hint({ label, name, children }: { label?: string; /** 라벨 없이 `?`만 둘 때의 이름표. */ name?: string; children: ReactNode }) {
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -230,7 +230,15 @@ export function Hint({ label, children }: { label: string; children: ReactNode }
 
   return (
     <>
-      <button ref={button} type="button" className="hint-b" aria-expanded={at != null} aria-controls={at ? id : undefined} onClick={toggle}>
+      <button
+        ref={button}
+        type="button"
+        className={`hint-b ${label ? '' : 'bare'}`}
+        aria-label={name}
+        aria-expanded={at != null}
+        aria-controls={at ? id : undefined}
+        onClick={toggle}
+      >
         {label}
         <span className="q" aria-hidden="true">
           ?

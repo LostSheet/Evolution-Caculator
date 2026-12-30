@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { averageMix, evaluateMix, scenarios } from '../core/calc';
-import { BOOK_MAX, STATS, STAT_LABEL, STAT_SHORT, SUPPORTER_LABEL } from '../core/constants';
+import { STATS, STAT_LABEL, STAT_SHORT, SUPPORTER_LABEL } from '../core/constants';
 import { engravingName, engravingShort } from '../core/engravings';
+import { explain } from '../core/explain';
 import { curvesDiffer, mergeRows, remake } from '../core/rows';
-import { candidateKey, condBreaks, damageSlots, failsCond, lossAgainst } from '../core/search';
+import { candidateKey, condBreaks, failsCond, lossAgainst } from '../core/search';
 import { kneePoints, tradeFrom, tradeRatio } from '../core/trade';
 import type { Candidate, FrontPoint, Metrics, Preset, Stat, SupportSpecs, SupporterId } from '../core/types';
+import { CalcDialog } from './CalcDialog';
 import { Chart } from './Chart';
 import { Hint, Seg } from './controls';
-import { comma, percent, relative, signed, tone, tradeText } from './format';
-import { EngravingIcon } from './icons';
+import { coef, comma, percent, relative, signed, tone, tradeText } from './format';
+import { Glyph } from './glyphs';
+import { Pentagon } from './Pentagon';
 import { useFill } from './useFill';
 import { useSearch } from './useSearch';
 
@@ -75,10 +78,28 @@ function Picks({ cand, baseIds }: { cand: Candidate; baseIds: ReadonlySet<string
   );
 }
 
-function Delta({ value, isBase }: { value: number; isBase: boolean }) {
-  if (isBase) return <td className="n zero">기준</td>;
+/** 기준 줄에는 계수를, 나머지 줄에는 기준과 견준 %를 적는다. */
+function Delta({ value, own, isBase }: { value: number; own: number; isBase: boolean }) {
+  if (isBase) return <td className="n">{coef(own)}</td>;
   return <td className={`n ${tone(value)}`}>{signed(value)}</td>;
 }
+
+/** 고른 점의 한 방 · DPS — 계수와, 기준이 아니면 기준과 견준 %. */
+function Coef({ own, base }: { own: number; base: number | null }) {
+  const gap = base == null ? null : relative(own, base);
+  return (
+    <dd className="n">
+      {coef(own)}
+      {gap != null && <small className={tone(gap)}> {signed(gap)}</small>}
+    </dd>
+  );
+}
+
+/** 곡선의 양 끝 — 가장 센 한 방과 가장 높은 DPS. */
+const peaks = (points: readonly { hit: number; dps: number }[]) => ({
+  hit: Math.max(...points.map((point) => point.hit)),
+  dps: Math.max(...points.map((point) => point.dps)),
+});
 
 /** 조건을 어긴 칸은 주황으로 — 그 줄이 왜 조건 밖인지가 값에서 읽힌다. */
 function NumberCells({ m, cond }: { m: Metrics; cond: Preset['cond'] }) {
@@ -96,7 +117,7 @@ function NumberCells({ m, cond }: { m: Metrics; cond: Preset['cond'] }) {
 const allocText = (cand: Candidate) => STATS.map((key) => cand.points[key]).join(' · ');
 
 /** 서포터마다의 손해 줄이 서면 위쪽 칸이 그만큼 높아진다(styles.css의 .results.grid.multi). 곡선도 같이 키운다. */
-const PLOT_TALL = 308;
+const PLOT_TALL = 338;
 
 /** 무엇을 놓고 보는가 — 서포터 전부의 평균, 또는 서포터 한 명. */
 type View = 'avg' | SupporterId;
@@ -117,6 +138,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
   // 고른 것이 없으면 전체 곡선의 한 방 1등이 기준이고, 그때는 1등이 바뀌면 기준도 따라간다.
   const [picked, setPicked] = useState<Candidate | null>(null);
   const [ghost, setGhost] = useState<{ hit: number; dps: number }[] | null>(null);
+  const [explaining, setExplaining] = useState(false);
   const fill = useFill();
   const listBox = useRef<HTMLDivElement>(null);
 
@@ -237,20 +259,15 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
   const basePlaced = placeSlots(base.cand, preset.slots, null);
   const placed = shownIsBase ? basePlaced : placeSlots(shown.cand, preset.slots, basePlaced);
   const todo = shownIsBase ? [] : changes(base.cand, basePlaced, shown.cand, placed);
-  const ordered = [...shown.cand.picks].sort((a, b) => (placed.get(a.id) ?? 9) - (placed.get(b.id) ?? 9));
 
-  // 칸 배치의 이유 — 각인마다 "그것만 가장 높은 칸에 꽂았을 때" 한 방이 오르는 폭.
-  // 이 값이 큰 각인이 높은 칸을 받는다.
-  const topLevel = Math.max(0, ...damageSlots(preset));
-  const slotGain = new Map<string, number>();
-  if (topLevel > 0) {
-    const flat = shown.cand.picks.map((pick) => ({ ...pick, slotLevel: 0 }));
-    const floor = evaluateMix(preset, { ...shown.cand, picks: flat }, mix).hit;
-    for (const pick of shown.cand.picks) {
-      const lifted = flat.map((item) => (item.id === pick.id ? { ...item, slotLevel: topLevel } : item));
-      slotGain.set(pick.id, relative(evaluateMix(preset, { ...shown.cand, picks: lifted }, mix).hit, floor));
-    }
-  }
+  // 비교선을 그어 둔 뒤 무엇을 바꾸면, 한 방 1등끼리 · DPS 1등끼리 얼마나 달라졌는가.
+  const now = peaks(curve.map((index) => rows[index].point.m));
+  const was = ghost ? peaks(ghost) : null;
+  const moved = was ? { hit: relative(now.hit, was.hit), dps: relative(now.dps, was.dps) } : null;
+
+  // 계산 내역의 서포터 몫에 붙일 이름 — 보고 있는 서포터, 하나뿐이면 그 서포터, 아니면 평균.
+  const alone = active?.key ?? (list.length === 1 ? list[0].key : null);
+  const viewName = alone ? SUPPORTER_LABEL[alone] : multi ? '전체 평균' : null;
 
   return (
     <section ref={fill} className={`results grid ${multi ? 'multi' : ''} ${busy ? 'busy' : ''}`} aria-label="결과">
@@ -305,6 +322,11 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
             plotHeight={multi ? PLOT_TALL : undefined}
             onSelect={(index) => setSelectedKey(keys[index])}
           />
+          {moved && (
+            <p className="moved">
+              비교선 대비 한 방 <b className={`n ${tone(moved.hit)}`}>{signed(moved.hit)}</b> · DPS <b className={`n ${tone(moved.dps)}`}>{signed(moved.dps)}</b>
+            </p>
+          )}
           {busy && <span className="working">계산 중</span>}
         </div>
 
@@ -354,8 +376,8 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
                       {tag && <span className="tag">{tag}</span>}
                     </td>
                     <td className="c">{petShort(item.cand.pet)}</td>
-                    <Delta value={at.x} isBase={isBase} />
-                    <Delta value={at.y} isBase={isBase} />
+                    <Delta value={at.x} own={item.m.hit} isBase={isBase} />
+                    <Delta value={at.y} own={item.m.dps} isBase={isBase} />
                     {/* 옆의 두 값(기준 대비 한 방 · DPS)을 나눈 것. 줄마다 암산하던 일을 대신한다. */}
                     <td className={`n ${isBase ? 'zero' : 'ratio'}`}>{isBase ? '기준' : tradeText(tradeFrom(base.m, item.m))}</td>
                     {/* 이 세팅을 들고 다른 서포터와 갔을 때, 가장 손해가 큰 곳에서의 손해. 기준과는 무관하다. 조건 밖의 줄에는 적지 않는다. */}
@@ -375,6 +397,9 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
       <div className="detail">
         <h2>
           고른 점
+          <button type="button" className="btn sm ic" aria-label="계산 내역" title="계산 내역" onClick={() => setExplaining(true)}>
+            <Glyph name="glass" />
+          </button>
           {/* 지금 기준이 한 방 1등을 따라가는 중이면, 그 줄에서도 눌러서 붙잡아 둘 수 있다. */}
           <button
             type="button"
@@ -412,53 +437,22 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
           </table>
 
           <div className="d-picks-w">
-            <table className="d-picks">
-              <thead>
-                <tr>
-                  <th>각인</th>
-                  <th className="r">칸</th>
-                  <th className="r">단계</th>
-                  {topLevel > 0 && <th className="r">{topLevel}단계 칸의 값</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {ordered.map((pick) => {
-                  const slot = placed.get(pick.id);
-                  const gain = slotGain.get(pick.id);
-                  return (
-                    <tr key={pick.id}>
-                      <td className="name">
-                        <EngravingIcon id={pick.id} />
-                        {engravingName(pick.id)}
-                        {pick.book < BOOK_MAX && <small className="dim n"> 유물 {pick.book}</small>}
-                      </td>
-                      <td className="n r dim">{slot != null ? slot + 1 : '—'}</td>
-                      <td className={`n r ${pick.slotLevel > 0 ? '' : 'dim'}`}>{pick.slotLevel}</td>
-                      {topLevel > 0 && (
-                        <td className={`n r ${pick.slotLevel === topLevel ? 'pos' : 'dim'}`}>
-                          {gain != null ? signed(gain, 2) : ''}
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <Pentagon slots={preset.slots} picks={shown.cand.picks} placed={placed} />
           </div>
         </div>
 
         <dl className="d-nums">
           <div>
             <dt>한 방</dt>
-            <dd className={`n ${shownIsBase ? 'zero' : tone(relative(shown.m.hit, base.m.hit))}`}>
-              {shownIsBase ? '기준' : signed(relative(shown.m.hit, base.m.hit))}
-            </dd>
+            <Coef own={shown.m.hit} base={shownIsBase ? null : base.m.hit} />
           </div>
           <div>
             <dt>DPS</dt>
-            <dd className={`n ${shownIsBase ? 'zero' : tone(relative(shown.m.dps, base.m.dps))}`}>
-              {shownIsBase ? '기준' : signed(relative(shown.m.dps, base.m.dps))}
-            </dd>
+            <Coef own={shown.m.dps} base={shownIsBase ? null : base.m.dps} />
+          </div>
+          <div>
+            <dt>쿨감</dt>
+            <dd className="n">{percent(shown.m.cooldown)}</dd>
           </div>
           <div>
             <dt>치적</dt>
@@ -475,10 +469,6 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
           <div>
             <dt>이속</dt>
             <dd className="n">{percent(shown.m.move)}</dd>
-          </div>
-          <div>
-            <dt>쿨감</dt>
-            <dd className="n">{percent(shown.m.cooldown)}</dd>
           </div>
           {/* 기준과 맞바꾸는 조건. 판단은 하지 않고 값만 준다. */}
           <div className="wide">
@@ -525,6 +515,13 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
           )}
         </div>
       </div>
+      {explaining && (
+        <CalcDialog
+          title={[allocText(shown.cand), `펫 ${petLabel(shown.cand.pet)}`, ...(viewName ? [viewName] : [])].join(' · ')}
+          detail={explain(preset, shown.cand, mix, alone ? SUPPORTER_LABEL[alone] : '서포터 평균')}
+          onClose={() => setExplaining(false)}
+        />
+      )}
     </section>
   );
 }

@@ -1,3 +1,5 @@
+import { COEF_UNIT } from '../core/constants';
+
 const MINUS = '\u2212';
 
 /** 기준 대비 증감. "+1.2%" · "−1.2%" · "0.0%" */
@@ -17,6 +19,15 @@ export function percent(value: number, digits = 1): string {
 export function comma(value: number): string {
   return Math.round(value).toLocaleString('ko-KR');
 }
+
+/** 꼭 필요한 자리까지만 — 65.71 · 20 · −60. */
+export function plain(value: number, digits = 2): string {
+  const rounded = Number(value.toFixed(digits));
+  return `${rounded < 0 ? MINUS : ''}${Math.abs(rounded).toLocaleString('ko-KR', { maximumFractionDigits: digits })}`;
+}
+
+/** 계수 — 아무것도 없을 때를 1,000으로 본 한 방 · DPS. */
+export const coef = (value: number): string => comma(value * COEF_UNIT);
 
 /** 이득 · 손해 · 0을 가르는 클래스 이름. */
 export function tone(value: number, digits = 1): 'pos' | 'neg' | 'zero' {

@@ -1,4 +1,4 @@
-import type { Stat, SupportBuff, SupportSpecs, SupporterId } from './types';
+import type { Row, Stat, SupportBuff, SupportSpecs, SupporterId } from './types';
 
 /** 치명 1당 치명타 적중률 %. */
 export const CRIT_PER_STAT = 0.03579099;
@@ -13,6 +13,8 @@ export const STAT_PER_POINT = 100;
 export const PET_STAT = 160;
 export const POINT_TOTAL = 32;
 export const POINT_MAX = 16;
+/** 계수 — 아무것도 없을 때의 한 방을 이만큼으로 본다. */
+export const COEF_UNIT = 1000;
 /** 공격·이동 속도 증가량 상한 %. */
 export const SPEED_CAP = 40;
 export const BASE_CRIT_DAMAGE = 200;
@@ -131,6 +133,14 @@ export const STAT_LABEL: Record<Stat, string> = {
   spec: '특화',
   swift: '신속',
   prow: '기량',
+};
+
+/** 효과 줄의 종류 이름. */
+export const ROW_KIND_LABEL: Record<Row['kind'], string> = {
+  fixed: '고정 수치',
+  crit: '치적 비례',
+  speed: '속도 비례',
+  spec: '특성 비례',
 };
 
 export const STAT_SHORT: Record<Stat, string> = {

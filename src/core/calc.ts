@@ -13,7 +13,9 @@ import {
   STAT_PER_POINT,
   defaultSupports,
 } from './constants';
+import { CORE_SLOTS, coreOf, coreTotals } from './cores';
 import { ENGRAVING_BY_ID, engravingValue } from './engravings';
+import { foodOf, weaponPower } from './foods';
 import type { Candidate, Metrics, Pick, Points, Preset, Stat, SupportBuff, SupportSpecs, SupporterId } from './types';
 
 /** 각인들(또는 고정 줄들)이 대상별로 얹는 몫. dealt만 곱이고 나머지는 합이다. */
@@ -65,6 +67,8 @@ export interface Compiled {
   fixed: Sums;
   /** 치명타 시 피해 시너지의 배수. 자기 쪽 '치명타 시 피해'와는 더하지 않고 곱한다. */
   synergyK: number;
+  /** 요리의 무기 공격력이 공격력에 곱해지는 배수. 다른 공격력 %와는 더하지 않고 곱한다. */
+  power: number;
   speedRows: SpeedRow[];
   critRows: LinkedRow[];
   specRows: LinkedRow[];
@@ -159,8 +163,12 @@ export function compile(preset: Preset, support: SupportState = NO_SUPPORT): Com
   const specRows: LinkedRow[] = [];
   const critPending: Extract<Preset['rows'][number], { kind: 'crit' }>[] = [];
 
-  // 레이드에서 받는 버프 — 만찬 · 서포터 · 치명타 시너지.
+  // 레이드에서 받는 버프 — 만찬 · 요리 · 서포터 · 치명타 시너지.
   fixed.bothSpeed += num(preset.buffs?.feast);
+  const food = foodOf(preset.buffs?.food);
+  fixed.atkSpeed += food.atkSpeed;
+  fixed.moveSpeed += food.moveSpeed;
+  const power = weaponPower(food);
   fixed.atkSpeed += support.atk;
   fixed.moveSpeed += support.move;
   fixed.attackPower += support.attack;
@@ -170,6 +178,13 @@ export function compile(preset: Preset, support: SupportState = NO_SUPPORT): Com
   fixed.critRate += support.crit + CRIT_SYNERGY * Math.max(num(count?.critRate), 0);
   // 치명타 시 피해 시너지는 적에게 걸리는 효과다. 시너지끼리 더한 다음, 자기 쪽 것과는 곱한다.
   const synergyK = 1 + (CRIT_HIT_SYNERGY * Math.max(num(count?.critHit), 0)) / 100;
+
+  // 혼돈 코어. 효과 줄의 고정 수치로 적은 것과 같다.
+  for (const slot of CORE_SLOTS) {
+    const setting = preset.cores?.[slot];
+    const def = setting ? coreOf(setting.id) : null;
+    if (def) for (const { target, value } of coreTotals(def, setting)) fixed[target] += value;
+  }
 
   for (const row of preset.rows) {
     if (!row.on) continue;
@@ -209,7 +224,7 @@ export function compile(preset: Preset, support: SupportState = NO_SUPPORT): Com
     }
     critRows.push({ bonus, weight, atSpec: 0, stat: 1, always, still: row.noCooldown === true });
   }
-  return { fixed, synergyK, speedRows, critRows, specRows };
+  return { fixed, synergyK, power, speedRows, critRows, specRows };
 }
 
 /** 낀 각인들의 몫. 조건부 효과는 각인의 비중만큼만 실린다 — engravingValue 참고. */
@@ -301,7 +316,7 @@ export function core(
     if (row.still && factor > 0) paced *= 1 - (row.weight * (1 + gain)) / factor;
   }
 
-  const attack = 1 + (fixed.attackPower + engr.attackPower) / 100;
+  const attack = (1 + (fixed.attackPower + engr.attackPower) / 100) * rows.power;
   const hit = critFactor * dealt * attack * linked;
   const cdRemain = (1 - (swift * CDR_PER_SWIFT) / 100) * (1 - (fixed.cooldown + engr.cooldown) / 100);
 
