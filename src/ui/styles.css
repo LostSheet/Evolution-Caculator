@@ -622,6 +622,7 @@ h2 small {
 
 .core-t th {
   padding: 0 12px 0 0;
+  vertical-align: top;
   font-weight: 500;
   text-align: left;
   white-space: nowrap;
@@ -631,7 +632,12 @@ h2 small {
   padding: 0;
 }
 
-/* 아직 못 넘은 포인트 */
+.core-t .rest {
+  display: block;
+}
+
+/* 계산에 안 넣는 효과와 아직 못 넘은 포인트 — 둘 다 지금 계산에 안 들어가 있다 */
+.core-t .rest,
 .core-t .yet {
   color: var(--ink3);
 }

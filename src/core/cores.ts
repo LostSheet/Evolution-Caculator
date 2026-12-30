@@ -4,6 +4,12 @@ import type { CoreGrade, CoreId, CorePoints, CoreSetting, CoreSlot, Cores } from
 /** 코어가 올리는 것. 전부 %이고, 효과 줄의 고정 수치와 똑같이 더한다. */
 export type CoreTarget = 'critRate' | 'critDamage' | 'critHit' | 'atkSpeed' | 'moveSpeed';
 
+/** 계산에 안 넣는 효과. 설명에만 흐리게 적는다. */
+export interface CoreRest {
+  label: string;
+  value?: string;
+}
+
 export interface CoreDef {
   id: CoreId;
   slot: CoreSlot;
@@ -16,6 +22,8 @@ export interface CoreDef {
   p14?: Partial<Record<CoreTarget, number>>;
   p17?: Partial<Record<CoreTarget, readonly [relic: number, ancient: number]>>;
   p18?: Partial<Record<CoreTarget, number>>;
+  /** 계산에 들어가는 코어에 같이 붙어 있는, 계산에 안 넣는 효과. 17P는 [유물, 고대]다. */
+  rest?: { p10?: CoreRest; p14?: CoreRest; p17?: readonly [relic: CoreRest, ancient: CoreRest]; p18?: CoreRest };
 }
 
 export const CORE_SLOTS: readonly CoreSlot[] = ['sun', 'moon', 'star'];
@@ -36,7 +44,18 @@ const TARGETS = Object.keys(CORE_TARGET_LABEL) as CoreTarget[];
 
 /** 자리마다 게임에 나오는 순서 그대로다. 고르거나 빼지 않는다. */
 export const CORES: readonly CoreDef[] = [
-  { id: 'dazzling', slot: 'sun', name: '현란한 공격', p10: { critHit: 0.55 }, p17: { critHit: [0.55, 1.1] } },
+  {
+    id: 'dazzling',
+    slot: 'sun',
+    name: '현란한 공격',
+    p10: { critHit: 0.55 },
+    p17: { critHit: [0.55, 1.1] },
+    rest: {
+      p14: { label: '적에게 주는 피해', value: '+0.5%' },
+      p17: [{ label: '적에게 주는 피해', value: '+1.2%' }, { label: '적에게 주는 피해', value: '+1.7%' }],
+      p18: { label: '적에게 주는 피해', value: '+0.16%' },
+    },
+  },
   { id: 'steady', slot: 'sun', name: '안정적인 공격' },
   {
     id: 'nimble',
@@ -53,11 +72,33 @@ export const CORES: readonly CoreDef[] = [
 
   { id: 'burning', slot: 'moon', name: '불타는 일격' },
   { id: 'absorbing', slot: 'moon', name: '흡수의 일격' },
-  { id: 'crushing', slot: 'moon', name: '부수는 일격', p14: { critRate: 0.65 }, p17: { critRate: [1.3, 2.6] }, p18: { critRate: 0.21 } },
+  {
+    id: 'crushing',
+    slot: 'moon',
+    name: '부수는 일격',
+    p14: { critRate: 0.65 },
+    p17: { critRate: [1.3, 2.6] },
+    p18: { critRate: 0.21 },
+    rest: {
+      p10: { label: '부위 파괴 1레벨 공격(30초에 1회)' },
+      p17: [{ label: '부위 파괴 재발동 대기시간', value: '−10초' }, { label: '부위 파괴 재발동 대기시간', value: '−15초' }],
+    },
+  },
   { id: 'brand-mark', slot: 'moon', name: '낙인의 흔적' },
   { id: 'steel-mark', slot: 'moon', name: '강철의 흔적' },
   // 대상이 자신과 파티원에게 입는 치명타 피해량 — 치명타 시 피해와 같은 자리에 더한다.
-  { id: 'deadly-mark', slot: 'moon', name: '치명적인 흔적', p10: { critHit: 0.3 }, p17: { critHit: [0.6, 1.2] } },
+  {
+    id: 'deadly-mark',
+    slot: 'moon',
+    name: '치명적인 흔적',
+    p10: { critHit: 0.3 },
+    p17: { critHit: [0.6, 1.2] },
+    rest: {
+      p14: { label: '무력화 피해량', value: '+2%' },
+      p17: [{ label: '무력화 피해량', value: '+4%' }, { label: '무력화 피해량', value: '+6%' }],
+      p18: { label: '무력화 피해량', value: '+0.6%' },
+    },
+  },
 
   { id: 'attack', slot: 'star', name: '공격' },
   { id: 'weapon', slot: 'star', name: '무기' },
@@ -92,6 +133,8 @@ export interface CoreStep {
   /** 이 포인트에 닿았는가. */
   reached: boolean;
   values: { target: CoreTarget; value: number }[];
+  /** 같은 포인트에서 붙지만 계산에 안 넣는 것. */
+  rest: CoreRest | null;
 }
 
 /** 포인트마다 더해지는 것. 18 · 19 · 20P는 값이 같아 한 줄로 묶는다 — value는 1P에 한 번씩이다. */
@@ -104,11 +147,11 @@ export function coreSteps(def: CoreDef, setting: CoreSetting): CoreStep[] {
       return [{ target, value: typeof value === 'number' ? value : value[at] }];
     });
   return [
-    { label: '10P', reached: setting.points >= 10, values: list(def.p10) },
-    { label: '14P', reached: setting.points >= 14, values: list(def.p14) },
-    { label: '17P', reached: setting.points >= 17, values: list(def.p17) },
-    { label: '18 · 19 · 20P', reached: setting.points >= 18, values: list(def.p18) },
-  ].filter((step) => step.values.length > 0);
+    { label: '10P', reached: setting.points >= 10, values: list(def.p10), rest: def.rest?.p10 ?? null },
+    { label: '14P', reached: setting.points >= 14, values: list(def.p14), rest: def.rest?.p14 ?? null },
+    { label: '17P', reached: setting.points >= 17, values: list(def.p17), rest: def.rest?.p17?.[at] ?? null },
+    { label: '18 · 19 · 20P', reached: setting.points >= 18, values: list(def.p18), rest: def.rest?.p18 ?? null },
+  ].filter((step) => step.values.length > 0 || step.rest != null);
 }
 
 /** 고른 등급과 포인트에서 받는 합계. */

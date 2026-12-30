@@ -30,6 +30,7 @@ import {
   coreOf,
   coreSteps,
   coreTotals,
+  type CoreRest,
 } from '../core/cores';
 import { ENGRAVINGS, GROUP_LABEL, GROUP_ORDER, canBeCandidate, hasShare, isUsable, settingOf } from '../core/engravings';
 import { FOODS } from '../core/foods';
@@ -412,9 +413,9 @@ function SlotWheel({ slots, onChange }: { slots: Slots; onChange: (slot: number,
   );
 }
 
-/** 코어가 올리는 것들을 한 줄로 — `공속 +3% · 치명타 피해 +4.2%`. */
-function CoreValues({ values, each }: { values: ReturnType<typeof coreTotals>; each?: boolean }) {
-  if (values.length === 0) return <>—</>;
+/** 코어가 올리는 것들을 한 줄로 — `공속 +3% · 치명타 피해 +4.2%`. 계산에 안 넣는 것(rest)은 다음 줄에 흐리게. */
+function CoreValues({ values, rest = null, each }: { values: ReturnType<typeof coreTotals>; rest?: CoreRest | null; each?: boolean }) {
+  if (values.length === 0 && !rest) return <>—</>;
   return (
     <>
       {values.map(({ target, value }, index) => (
@@ -423,7 +424,14 @@ function CoreValues({ values, each }: { values: ReturnType<typeof coreTotals>; e
           {CORE_TARGET_LABEL[target]} <b className="n">+{value}%</b>
         </span>
       ))}
-      {each && '씩'}
+      {each && values.length > 0 && '씩'}
+      {rest && (
+        <span className="rest">
+          {rest.label}
+          {rest.value && <> <span className="n">{rest.value}</span></>}
+          {each && '씩'}
+        </span>
+      )}
     </>
   );
 }
@@ -483,7 +491,7 @@ function CoreLine({ slot, setting, onChange }: { slot: CoreSlot; setting: CoreSe
                       {step.label}
                     </th>
                     <td>
-                      <CoreValues values={step.values} each={index === all.length - 1 && step.label.includes('·')} />
+                      <CoreValues values={step.values} rest={step.rest} each={index === all.length - 1 && step.label.includes('·')} />
                     </td>
                   </tr>
                 ))}

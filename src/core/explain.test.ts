@@ -123,6 +123,20 @@ describe('혼돈 코어와 요리 (SPEC 5.1 · 7.1)', () => {
     expect(CORES.filter(coreCounts).map((item) => item.id)).toEqual(['dazzling', 'nimble', 'crushing', 'deadly-mark', 'speed']);
   });
 
+  it('설명에는 계산에 안 넣는 효과도 나온다 — 합계에는 안 들어간다', () => {
+    const steps = (id: CoreId, grade: 'relic' | 'ancient') =>
+      coreSteps(coreOf(id)!, { id, grade, points: 20 }).map((step) => [step.label, step.values.length, step.rest ? `${step.rest.label} ${step.rest.value ?? ''}`.trim() : null]);
+    expect(steps('dazzling', 'ancient')).toEqual([
+      ['10P', 1, null],
+      ['14P', 0, '적에게 주는 피해 +0.5%'],
+      ['17P', 1, '적에게 주는 피해 +1.7%'],
+      ['18 · 19 · 20P', 0, '적에게 주는 피해 +0.16%'],
+    ]);
+    expect(steps('deadly-mark', 'relic')[2]).toEqual(['17P', 1, '무력화 피해량 +4%']);
+    // 계산에 들어가는 코어는 네 줄이 다 찬다.
+    for (const def of CORES.filter(coreCounts)) for (const grade of ['relic', 'ancient'] as const) expect(steps(def.id, grade), def.name).toHaveLength(4);
+  });
+
   it('계산에 안 들어가는 코어는 무엇을 골라도 안 낀 것과 같다', () => {
     const cand = { points: { crit: 12, spec: 0, swift: 4, prow: 16 }, pet: 'crit' as const, picks: [pick('adrenaline'), pick('magick-stream')] };
     const none = evaluate(preset({}), cand);
