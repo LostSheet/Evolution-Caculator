@@ -26,6 +26,7 @@ import {
   CORE_SLOTS,
   CORE_SLOT_LABEL,
   CORE_TARGET_LABEL,
+  coreCounts,
   coreOf,
   coreSteps,
   coreTotals,
@@ -427,21 +428,34 @@ function CoreValues({ values, each }: { values: ReturnType<typeof coreTotals>; e
   );
 }
 
-/** 혼돈 코어 한 자리. 순위를 바꾸는 효과가 없는 코어는 '그 외'로 두고, 그때는 등급과 포인트를 묻지 않는다. */
+/** 자리마다 고를 수 있는 것 — 게임의 여섯을 그대로. 계산에 안 들어가는 것은 흐리게. */
+const CORE_OPTIONS = Object.fromEntries(
+  CORE_SLOTS.map((slot) => [
+    slot,
+    [
+      { value: '' as CoreId | '', label: '없음', dim: true },
+      ...CORES.filter((item) => item.slot === slot).map((item) => ({ value: item.id as CoreId | '', label: item.name, dim: !coreCounts(item) })),
+    ],
+  ]),
+) as Record<CoreSlot, { value: CoreId | ''; label: string; dim: boolean }[]>;
+
+/** 혼돈 코어 한 자리. 계산에 안 들어가는 코어면 줄을 흐리게 하고, 등급과 포인트를 묻는 대신 그렇다고 적는다. */
 function CoreLine({ slot, setting, onChange }: { slot: CoreSlot; setting: CoreSetting; onChange: (patch: Partial<CoreSetting>) => void }) {
   const label = CORE_SLOT_LABEL[slot];
   const def = coreOf(setting.id);
+  const counts = def != null && coreCounts(def);
   return (
-    <div className="line core">
+    <div className={`line core ${def && !counts ? 'out' : ''}`}>
       <span className="lbl">{label}</span>
       <Select
         label={`혼돈의 ${label} 코어`}
         className="core-n"
         value={setting.id ?? ''}
-        options={[{ value: '' as CoreId | '', label: '그 외' }, ...CORES.filter((item) => item.slot === slot).map((item) => ({ value: item.id as CoreId | '', label: item.name }))]}
+        options={CORE_OPTIONS[slot]}
         onChange={(id) => onChange({ id: id || null })}
       />
-      {def && (
+      {def && !counts && <span className="idle">적용 안 됨</span>}
+      {def && counts && (
         <>
           <Seg label={`${label} 코어 등급`} value={setting.grade} options={GRADE_OPTIONS} onChange={(grade) => onChange({ grade })} />
           <Select
@@ -610,7 +624,12 @@ export function Setup({
           <span className="lbl">요리</span>
           <Seg label="요리" value={preset.buffs.food} options={FOOD_OPTIONS} onChange={(food) => setBuffs({ food })} />
         </div>
-        <h3>혼돈 코어</h3>
+        <h3>
+          <Hint label="혼돈 코어">
+            <p>치명타와 속도가 붙은 코어만 계산합니다. 목록에서 회색인 코어는 특성과 각인의 추천을 바꾸지 않아서 계산에 넣지 않습니다.</p>
+            <p>계수도 코어의 치명타와 속도만 셉니다. 코어끼리 견주는 숫자가 아닙니다.</p>
+          </Hint>
+        </h3>
         {CORE_SLOTS.map((slot) => (
           <CoreLine
             key={slot}

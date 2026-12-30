@@ -78,7 +78,7 @@ function termsOf(preset: Preset, cand: Candidate, state: Compiled, plain: Compil
   const on = preset.rows.filter((row) => row.on);
 
   // 코어 · 효과 줄 · 각인이 같은 꼴로 얹는 것들.
-  const common = (key: LineKey, core: CoreTarget, fixed: readonly FixedTarget[], sums: readonly (keyof (typeof picks)[number]['sums'])[]) => {
+  const common = (key: LineKey, core: CoreTarget | null, fixed: readonly FixedTarget[], sums: readonly (keyof (typeof picks)[number]['sums'])[]) => {
     for (const item of cores) for (const total of item.totals) if (total.target === core) add(key, item.name, total.value);
     for (const row of on) if (row.kind === 'fixed' && fixed.includes(row.target)) add(key, rowName(row), row.value);
     for (const pick of picks) add(key, pick.name, sums.reduce((acc, name) => acc + pick.sums[name], 0));
@@ -122,7 +122,7 @@ function termsOf(preset: Preset, cand: Candidate, state: Compiled, plain: Compil
   }
   for (const row of speedRows) if (row.target === 'dealt') mul('dealt', row.name, 1 + row.value / 100);
 
-  common('attack', 'attackPower', ['attackPower'], ['attackPower']);
+  common('attack', null, ['attackPower'], ['attackPower']);
   add('attack', support, state.fixed.attackPower - plain.fixed.attackPower);
   mul('attack', '요리', state.power);
 
@@ -147,10 +147,7 @@ function termsOf(preset: Preset, cand: Candidate, state: Compiled, plain: Compil
 
   // 쿨감. 신속의 것과 나머지는 곱으로, 나머지끼리는 합으로 쌓인다.
   terms.cooldown.push({ label: statName('swift'), kind: 'cut', value: swift * CDR_PER_SWIFT });
-  const rest = [
-    ...cores.flatMap((item) => item.totals.filter((total) => total.target === 'cooldown').map((total) => ({ name: item.name, value: total.value }))),
-    ...picks.filter((pick) => pick.sums.cooldown !== 0).map((pick) => ({ name: pick.name, value: pick.sums.cooldown })),
-  ];
+  const rest = picks.filter((pick) => pick.sums.cooldown !== 0).map((pick) => ({ name: pick.name, value: pick.sums.cooldown }));
   terms.cooldown.push({ label: rest.map((item) => item.name).join(' + '), kind: 'cut', value: rest.reduce((acc, item) => acc + item.value, 0) });
 
   return { terms, paced };

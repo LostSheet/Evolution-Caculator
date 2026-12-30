@@ -78,11 +78,14 @@ export type FoodId = 'none' | 'atk3' | 'move3' | 'weapon1' | 'weapon2';
 
 /** 혼돈 코어의 자리 — 해 · 달 · 별. */
 export type CoreSlot = 'sun' | 'moon' | 'star';
-export type CoreId = 'dazzling' | 'nimble' | 'flowing-mana' | 'crushing' | 'attack' | 'speed';
+export type CoreId =
+  | 'dazzling' | 'steady' | 'nimble' | 'conviction' | 'flowing-mana' | 'fortitude'
+  | 'burning' | 'absorbing' | 'crushing' | 'brand-mark' | 'steel-mark' | 'deadly-mark'
+  | 'attack' | 'weapon' | 'salvation' | 'life' | 'speed' | 'defense';
 export type CoreGrade = 'relic' | 'ancient';
 export type CorePoints = 10 | 14 | 17 | 18 | 19 | 20;
 
-/** 한 자리에 낀 코어. id가 null이면 '그 외' — 순위를 바꾸는 효과가 없는 코어다. */
+/** 한 자리에 낀 코어. id가 null이면 코어를 안 낀 자리('없음')다. */
 export interface CoreSetting {
   id: CoreId | null;
   grade: CoreGrade;

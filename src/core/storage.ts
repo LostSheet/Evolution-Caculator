@@ -226,7 +226,7 @@ function sanitizeEngravings(raw: Record<string, unknown>): Record<string, Engrav
   return out;
 }
 
-/** 저장된 혼돈 코어를 읽는다. 없거나 그 자리의 코어가 아니면 '그 외'다. */
+/** 저장된 혼돈 코어를 읽는다. 없거나 그 자리의 코어가 아니면 '없음'이다. */
 function sanitizeCores(raw: unknown): Cores {
   const cores = defaultCores();
   if (!isObject(raw)) return cores;

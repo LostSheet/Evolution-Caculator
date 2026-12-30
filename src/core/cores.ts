@@ -1,8 +1,8 @@
-// 아크 그리드의 혼돈 코어 — SPEC.md 7.1. 특성 · 각인의 순위를 바꾸는 효과가 있는 코어만 든다.
+// 아크 그리드의 혼돈 코어 — SPEC.md 7.1. 목록은 게임 그대로 자리마다 여섯이고, 계산은 치명타 · 속도가 붙은 것만 한다.
 import type { CoreGrade, CoreId, CorePoints, CoreSetting, CoreSlot, Cores } from './types';
 
 /** 코어가 올리는 것. 전부 %이고, 효과 줄의 고정 수치와 똑같이 더한다. */
-export type CoreTarget = 'critRate' | 'critDamage' | 'critHit' | 'atkSpeed' | 'moveSpeed' | 'attackPower' | 'cooldown';
+export type CoreTarget = 'critRate' | 'critDamage' | 'critHit' | 'atkSpeed' | 'moveSpeed';
 
 export interface CoreDef {
   id: CoreId;
@@ -10,7 +10,7 @@ export interface CoreDef {
   name: string;
   /**
    * 그 포인트에서 **더해지는** 값. 17P만 등급에 따라 다르다: [유물, 고대].
-   * p18은 18 · 19 · 20P에서 한 번씩 더해진다.
+   * p18은 18 · 19 · 20P에서 한 번씩 더해진다. 넷 다 없으면 계산에 안 들어가는 코어다(coreCounts).
    */
   p10?: Partial<Record<CoreTarget, number>>;
   p14?: Partial<Record<CoreTarget, number>>;
@@ -31,13 +31,13 @@ export const CORE_TARGET_LABEL: Record<CoreTarget, string> = {
   critHit: '치명타 시 피해',
   atkSpeed: '공속',
   moveSpeed: '이속',
-  attackPower: '공격력',
-  cooldown: '쿨감',
 };
 const TARGETS = Object.keys(CORE_TARGET_LABEL) as CoreTarget[];
 
+/** 자리마다 게임에 나오는 순서 그대로다. 고르거나 빼지 않는다. */
 export const CORES: readonly CoreDef[] = [
   { id: 'dazzling', slot: 'sun', name: '현란한 공격', p10: { critHit: 0.55 }, p17: { critHit: [0.55, 1.1] } },
+  { id: 'steady', slot: 'sun', name: '안정적인 공격' },
   {
     id: 'nimble',
     slot: 'sun',
@@ -47,9 +47,22 @@ export const CORES: readonly CoreDef[] = [
     p17: { atkSpeed: [2, 3], critDamage: [2.8, 5.6] },
     p18: { critDamage: 0.45 },
   },
-  { id: 'flowing-mana', slot: 'sun', name: '흐르는 마나', p14: { cooldown: 0.4 }, p17: { cooldown: [0.8, 1.6] }, p18: { cooldown: 0.13 } },
+  { id: 'conviction', slot: 'sun', name: '신념의 강화' },
+  { id: 'flowing-mana', slot: 'sun', name: '흐르는 마나' },
+  { id: 'fortitude', slot: 'sun', name: '불굴의 강화' },
+
+  { id: 'burning', slot: 'moon', name: '불타는 일격' },
+  { id: 'absorbing', slot: 'moon', name: '흡수의 일격' },
   { id: 'crushing', slot: 'moon', name: '부수는 일격', p14: { critRate: 0.65 }, p17: { critRate: [1.3, 2.6] }, p18: { critRate: 0.21 } },
-  { id: 'attack', slot: 'star', name: '공격', p14: { attackPower: 0.55 }, p17: { attackPower: [1.1, 1.65] }, p18: { attackPower: 0.16 } },
+  { id: 'brand-mark', slot: 'moon', name: '낙인의 흔적' },
+  { id: 'steel-mark', slot: 'moon', name: '강철의 흔적' },
+  // 대상이 자신과 파티원에게 입는 치명타 피해량 — 치명타 시 피해와 같은 자리에 더한다.
+  { id: 'deadly-mark', slot: 'moon', name: '치명적인 흔적', p10: { critHit: 0.3 }, p17: { critHit: [0.6, 1.2] } },
+
+  { id: 'attack', slot: 'star', name: '공격' },
+  { id: 'weapon', slot: 'star', name: '무기' },
+  { id: 'salvation', slot: 'star', name: '구원' },
+  { id: 'life', slot: 'star', name: '생명' },
   {
     id: 'speed',
     slot: 'star',
@@ -59,11 +72,15 @@ export const CORES: readonly CoreDef[] = [
     p17: { atkSpeed: [1.8, 2.7], moveSpeed: [1.8, 2.7] },
     p18: { atkSpeed: 0.3, moveSpeed: 0.3 },
   },
+  { id: 'defense', slot: 'star', name: '방어' },
 ];
+
+/** 계산에 들어가는 코어인가 — 치명타나 속도가 붙어 있는가. */
+export const coreCounts = (def: CoreDef): boolean => [def.p10, def.p14, def.p17, def.p18].some((step) => step != null);
 
 export const coreOf = (id: CoreId | null): CoreDef | null => CORES.find((item) => item.id === id) ?? null;
 
-/** 처음 값 — 셋 다 '그 외'(앱과 무관한 코어). 등급과 포인트는 코어를 골랐을 때 보일 값이다. */
+/** 처음 값 — 셋 다 '없음'. 등급과 포인트는 계산에 들어가는 코어를 골랐을 때 보일 값이다. */
 export const defaultCores = (): Cores => ({
   sun: { id: null, grade: 'relic', points: 17 },
   moon: { id: null, grade: 'relic', points: 17 },

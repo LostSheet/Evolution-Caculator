@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { averageMix, compile, evaluate, scenarios } from './calc';
 import { applyRateGuess, defaultSupports } from './constants';
-import { CORES, coreOf, coreSteps, coreTotals, defaultCores } from './cores';
+import { CORES, CORE_SLOTS, coreCounts, coreOf, coreSteps, coreTotals, defaultCores } from './cores';
 import { combine, explain, type Detail } from './explain';
 import { NO_BUFFS, fixed, pick, preset } from './fixtures';
 import { FOODS, foodOf, weaponPower } from './foods';
@@ -58,10 +58,10 @@ describe('계산 내역 (SPEC 5.6)', () => {
     expect(seen).toBeGreaterThan(100);
   });
 
-  it('쿨감을 타지 않는 줄 · 쿨감 코어와 각인 · 무공 요리가 있어도 맞는다', () => {
+  it('쿨감을 타지 않는 줄 · 쿨감 각인 · 무공 요리 · 계산에 안 들어가는 코어가 있어도 맞는다', () => {
     const p = preset({
       buffs: { ...NO_BUFFS, food: 'weapon2', synergyCount: { critRate: 1, critHit: 2 } },
-      cores: withCores({ sun: ['flowing-mana', 'ancient', 20], star: ['attack', 'relic', 17] }),
+      cores: withCores({ sun: ['flowing-mana', 'ancient', 20], moon: ['deadly-mark', 'relic', 17], star: ['attack', 'relic', 17] }),
       rows: [
         fixed('critHit', 10),
         fixed('attackPower', 6),
@@ -79,7 +79,8 @@ describe('계산 내역 (SPEC 5.6)', () => {
     checkExact(d);
     expect(d.paced).toBeLessThan(1);
     expect(d.linked.terms.map((term) => term.label)).toEqual(['비례', '특성 비례']);
-    expect(d.cooldown.terms[1].label).toBe('흐르는 마나 코어 + 마나의 흐름');
+    expect(d.cooldown.terms[1].label).toBe('마나의 흐름');
+    expect(d.critHit.terms.map((term) => term.label)).toContain('치명적인 흔적 코어');
     expect(d.attack.terms.map((term) => term.label)).toContain('요리');
   });
 
@@ -104,12 +105,31 @@ describe('혼돈 코어와 요리 (SPEC 5.1 · 7.1)', () => {
     expect(total('dazzling', 'ancient', 17)).toEqual({ critHit: 1.65 });
     expect(total('nimble', 'relic', 17)).toEqual({ critDamage: 4.2, atkSpeed: 3 });
     expect(total('nimble', 'ancient', 20)).toEqual({ critDamage: 8.35, atkSpeed: 4 });
-    expect(total('flowing-mana', 'relic', 19)).toEqual({ cooldown: 1.46 });
     expect(total('crushing', 'relic', 14)).toEqual({ critRate: 0.65 });
     expect(total('crushing', 'ancient', 20)).toEqual({ critRate: 3.88 });
-    expect(total('attack', 'ancient', 18)).toEqual({ attackPower: 2.36 });
+    expect(total('deadly-mark', 'relic', 14)).toEqual({ critHit: 0.3 });
+    expect(total('deadly-mark', 'relic', 20)).toEqual({ critHit: 0.9 });
+    expect(total('deadly-mark', 'ancient', 17)).toEqual({ critHit: 1.5 });
     expect(total('speed', 'relic', 10)).toEqual({ atkSpeed: 0.9 });
     expect(total('speed', 'ancient', 20)).toEqual({ atkSpeed: 4.5, moveSpeed: 4.5 });
+  });
+
+  it('목록은 게임 그대로 자리마다 여섯이고, 계산에 들어가는 것은 다섯이다', () => {
+    const names = (slot: (typeof CORE_SLOTS)[number]) => CORES.filter((item) => item.slot === slot).map((item) => item.name);
+    expect(names('sun')).toEqual(['현란한 공격', '안정적인 공격', '재빠른 공격', '신념의 강화', '흐르는 마나', '불굴의 강화']);
+    expect(names('moon')).toEqual(['불타는 일격', '흡수의 일격', '부수는 일격', '낙인의 흔적', '강철의 흔적', '치명적인 흔적']);
+    expect(names('star')).toEqual(['공격', '무기', '구원', '생명', '속도', '방어']);
+    expect(new Set(CORES.map((item) => item.id)).size).toBe(18);
+    expect(CORES.filter(coreCounts).map((item) => item.id)).toEqual(['dazzling', 'nimble', 'crushing', 'deadly-mark', 'speed']);
+  });
+
+  it('계산에 안 들어가는 코어는 무엇을 골라도 안 낀 것과 같다', () => {
+    const cand = { points: { crit: 12, spec: 0, swift: 4, prow: 16 }, pet: 'crit' as const, picks: [pick('adrenaline'), pick('magick-stream')] };
+    const none = evaluate(preset({}), cand);
+    for (const def of CORES.filter((item) => !coreCounts(item))) {
+      expect(coreTotals(def, { id: def.id, grade: 'ancient', points: 20 }), def.name).toEqual([]);
+      expect(evaluate(preset({ cores: withCores({ [def.slot]: [def.id, 'ancient', 20] }) }), cand), def.name).toEqual(none);
+    }
   });
 
   it('등급이 바꾸는 것은 17P에서 더해지는 값뿐이다', () => {
@@ -144,7 +164,7 @@ describe('혼돈 코어와 요리 (SPEC 5.1 · 7.1)', () => {
     expect(FOODS).toHaveLength(5);
   });
 
-  it('저장 — 없던 저장분은 없음 · 그 외로 읽고, 자리에 안 맞는 코어는 버린다', () => {
+  it('저장 — 없던 저장분은 없음으로 읽고, 자리에 안 맞는 코어는 버린다', () => {
     const read = (patch: object) => readStore({ presets: [{ id: 'a', name: '가', ...patch }] }).presets[0];
     expect(read({}).cores).toEqual(defaultCores());
     expect(read({ buffs: { feast: 5 } }).buffs.food).toBe('none');
@@ -153,6 +173,9 @@ describe('혼돈 코어와 요리 (SPEC 5.1 · 7.1)', () => {
     const sun = { id: 'nimble', grade: 'ancient', points: 18 };
     expect(read({ cores: { sun } }).cores.sun).toEqual(sun);
     expect(read({ cores: { moon: sun } }).cores.moon).toEqual({ id: null, grade: 'ancient', points: 18 });
+    // 계산에 안 들어가는 코어도 고른 그대로 남는다.
+    const burning = { id: 'burning', grade: 'relic', points: 17 };
+    expect(read({ cores: { moon: burning } }).cores.moon).toEqual(burning);
     expect(read({ cores: { star: { id: 'speed', grade: 'hero', points: 15 } } }).cores.star).toEqual({ id: 'speed', grade: 'relic', points: 17 });
   });
 });

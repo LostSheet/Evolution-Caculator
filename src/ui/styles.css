@@ -234,6 +234,15 @@ button:disabled {
   font-size: 14.5px;
 }
 
+/* 펼친 목록에서 — 계산에 안 들어가는 것은 흐리게. 켜진 칸의 색을 물려받지 않게 둘 다 적는다 */
+.sel option {
+  color: var(--ink);
+}
+
+.sel option.dim {
+  color: var(--ink3);
+}
+
 .seg {
   display: inline-flex;
   border: 1px solid var(--line-strong);
@@ -590,6 +599,18 @@ h2 small {
 
 .core-n {
   width: 128px;
+}
+
+/* 계산에 안 들어가는 코어를 낀 자리 */
+.line.core.out .lbl,
+.line.core.out .core-n {
+  opacity: 0.4;
+}
+
+.line.core .idle {
+  margin-left: 2px;
+  font-size: 13px;
+  color: var(--ink3);
 }
 
 /* 코어 설명의 포인트별 표 */

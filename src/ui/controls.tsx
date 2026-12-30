@@ -69,6 +69,8 @@ interface Option<T extends string> {
   label: string;
   /** 글자 대신 보일 그림. 있으면 label은 이름표(aria-label · title)로만 쓴다. */
   icon?: ReactNode;
+  /** 드롭다운을 펼쳤을 때 흐리게 — 고를 수는 있지만 계산에 안 들어가는 것. */
+  dim?: boolean;
 }
 
 export function Select<T extends string>({
@@ -92,7 +94,7 @@ export function Select<T extends string>({
       onChange={(event) => onChange(event.currentTarget.value as T)}
     >
       {options.map((option) => (
-        <option key={option.value} value={option.value}>
+        <option key={option.value} value={option.value} className={option.dim ? 'dim' : undefined}>
           {option.label}
         </option>
       ))}
