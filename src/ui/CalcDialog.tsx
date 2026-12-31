@@ -45,7 +45,7 @@ const cap = (value: number) =>
   ) : null;
 
 /**
- * 계산 내역 — 고른 점의 한 방과 DPS가 어떤 항목들에서 나왔는지. 항목을 합치면 왼쪽의 합계가 나온다(explain.ts).
+ * 계산 내역 — 선택한 세팅의 한 방과 DPS가 어떤 항목들에서 나왔는지. 항목을 합치면 왼쪽의 합계가 나온다(explain.ts).
  * 경우가 여럿이면(전체 평균 보기 등) 평균이라 곱한 식은 적지 않는다.
  */
 export function CalcDialog({ title, detail, onClose }: { title: string; detail: Detail; onClose: () => void }) {

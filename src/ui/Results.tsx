@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { averageMix, evaluateMix, scenarios, type Mix } from '../core/calc';
-import { settle } from '../core/foods';
+import { foodOf, settle } from '../core/foods';
 import { STATS, STAT_LABEL, STAT_SHORT, SUPPORTER_LABEL } from '../core/constants';
 import { engravingName, engravingShort } from '../core/engravings';
 import { explain } from '../core/explain';
@@ -85,7 +85,7 @@ function Delta({ value, own, isBase }: { value: number; own: number; isBase: boo
   return <td className={`n ${tone(value)}`}>{signed(value)}</td>;
 }
 
-/** 고른 점의 한 방 · DPS — 계수와, 기준이 아니면 기준과 견준 %. */
+/** 선택한 세팅의 한 방 · DPS — 계수와, 기준이 아니면 기준과 견준 %. */
 function Coef({ own, base }: { own: number; base: number | null }) {
   const gap = base == null ? null : relative(own, base);
   return (
@@ -364,7 +364,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
                     <Hint label="최대 손해">
                       <p>이 줄의 세팅을 그대로 들고 다른 서포터와 갔을 때, 가장 손해가 큰 서포터에서의 손해입니다.</p>
                       <p>손해 1%는 그 서포터와 갈 때 한 방과 DPS를 둘 다 1% 더 올려 주는 세팅이 따로 있다는 뜻입니다. 0%면 그 서포터와 갈 때도 최선입니다.</p>
-                      <p>작을수록 어디로 가든 무방한 세팅입니다. 서포터마다의 값은 고른 점의 손해 줄에 나옵니다.</p>
+                      <p>작을수록 어디로 가든 무방한 세팅입니다. 서포터마다의 값은 선택한 세팅의 손해 줄에 나옵니다.</p>
                     </Hint>
                   </th>
                 )}
@@ -415,7 +415,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
 
       <div className="detail">
         <h2>
-          고른 점
+          선택한 세팅
           <button type="button" className="btn sm ic" aria-label="계산 내역" title="계산 내역" onClick={() => setExplaining(true)}>
             <Glyph name="glass" />
           </button>
@@ -450,6 +450,12 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
                 <td>펫</td>
                 <td className="r" colSpan={2}>
                   {petLabel(shown.cand.pet)}
+                </td>
+              </tr>
+              <tr>
+                <td>요리</td>
+                <td className="r" colSpan={2}>
+                  {foodOf(eaten(shown.cand).preset.buffs.food).label}
                 </td>
               </tr>
             </tbody>
@@ -518,7 +524,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
           )}
         </dl>
 
-        {/* 고른 점 칸의 남은 높이를 다 쓴다. 칸의 높이가 고정이라, 내용이 늘어도 아래 목록은 안 밀린다. */}
+        {/* 선택한 세팅 칸의 남은 높이를 다 쓴다. 칸의 높이가 고정이라, 내용이 늘어도 아래 목록은 안 밀린다. */}
         <div className="todo">
           <h3>기준과 다른 것</h3>
           {shownIsBase ? (

@@ -18,12 +18,12 @@ interface Props {
   /** 조건 밖의 점 — 작고 흐리게 그린다. */
   faint: boolean[];
   selected: number;
-  /** 기준인 점. 고른 점과 다르면 테두리로 표시한다. */
+  /** 기준인 점. 선택한 세팅과 다르면 테두리로 표시한다. */
   base: number;
   ghost: ChartPoint[] | null;
   /** 꺾이는 점들의 번호(points의 순서대로)와, 이웃한 둘 사이 구간에 달 꼬리표. */
   knees: { index: number[]; labels: string[] } | null;
-  /** 그림의 높이. 안 주면 PLOT_HEIGHT — 옆 칸(고른 점)에 줄이 하나 더 설 때만 그만큼 키운다. */
+  /** 그림의 높이. 안 주면 PLOT_HEIGHT — 옆 칸(선택한 세팅)에 줄이 하나 더 설 때만 그만큼 키운다. */
   plotHeight?: number;
   onSelect: (index: number) => void;
 }

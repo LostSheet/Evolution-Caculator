@@ -1071,9 +1071,9 @@ h2 .seg button.on {
   text-align: center;
 }
 
-/* 곡선 옆에 고른 점, 그 아래에 목록. 목록은 열이 많아 폭을 다 써야 안 잘린다. */
+/* 곡선 옆에 선택한 세팅, 그 아래에 목록. 목록은 열이 많아 폭을 다 써야 안 잘린다. */
 .results.grid {
-  /* 위쪽(곡선 · 고른 점)은 늘 이 높이다: 곡선 머리 28 + 간격 8 + 그림 384(Chart.tsx의 PLOT_HEIGHT 310 + 여백 74). */
+  /* 위쪽(곡선 · 선택한 세팅)은 늘 이 높이다: 곡선 머리 28 + 간격 8 + 그림 384(Chart.tsx의 PLOT_HEIGHT 310 + 여백 74). */
   --top-h: 420px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1084,7 +1084,7 @@ h2 .seg button.on {
   gap: 20px 40px;
 }
 
-/* 서포터가 둘 이상이면 맨 위에 보기를 고르는 줄이 서고, 고른 점에 손해 줄이 하나 더 선다.
+/* 서포터가 둘 이상이면 맨 위에 보기를 고르는 줄이 서고, 선택한 세팅에 손해 줄이 하나 더 선다.
    그 한 줄(28px)만큼 위쪽을 키운다 — Results.tsx의 PLOT_TALL과 짝이다. */
 .results.grid.multi {
   --top-h: 448px;
@@ -1490,7 +1490,7 @@ h2 .seg button.on {
   color: var(--ink3);
 }
 
-/* 고른 점 — 높이가 고정이다(.results.grid의 --top-h) */
+/* 선택한 세팅 — 높이가 고정이다(.results.grid의 --top-h) */
 .detail {
   grid-area: detail;
   min-width: 0;
@@ -1750,7 +1750,7 @@ h2 .seg button.on {
 }
 
 .todo {
-  /* 고른 점 칸의 남은 높이를 다 쓴다. 넘치면 이 안에서만 스크롤한다. */
+  /* 선택한 세팅 칸의 남은 높이를 다 쓴다. 넘치면 이 안에서만 스크롤한다. */
   flex: 1;
   min-height: 0;
   margin-top: 12px;
@@ -1790,7 +1790,7 @@ h2 .seg button.on {
   }
 }
 
-/* 좁은 화면 — 곡선 · 고른 점 · 목록을 세로로 쌓고, 붙이지 않는다 */
+/* 좁은 화면 — 곡선 · 선택한 세팅 · 목록을 세로로 쌓고, 붙이지 않는다 */
 @media (max-width: 1400px) {
   .results {
     position: static;

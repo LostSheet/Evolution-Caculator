@@ -392,7 +392,7 @@ const LEVELS = Array.from({ length: SLOT_MAX + 1 }, (_, level) => level);
 
 /**
  * 칸 단계 — 게임의 각인 판처럼 다섯 칸을 둥글게 놓는다. 칸을 누르면 단계를 고른다.
- * 단계가 있는 칸은 금색이다. 칸 옆의 작은 숫자는 칸 번호로, 고른 점의 '기준과 다른 것'이 말하는 번호다.
+ * 단계가 있는 칸은 금색이다. 칸 옆의 작은 숫자는 칸 번호로, 선택한 세팅의 '기준과 다른 것'이 말하는 번호다.
  */
 function SlotWheel({ slots, onChange }: { slots: Slots; onChange: (slot: number, level: number) => void }) {
   return (
