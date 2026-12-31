@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { averageMix, evaluateMix, scenarios } from '../core/calc';
+import { averageMix, evaluateMix, scenarios, type Mix } from '../core/calc';
+import { settle } from '../core/foods';
 import { STATS, STAT_LABEL, STAT_SHORT, SUPPORTER_LABEL } from '../core/constants';
 import { engravingName, engravingShort } from '../core/engravings';
 import { explain } from '../core/explain';
@@ -149,8 +150,25 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
   const free = useMemo(() => active?.free ?? result?.free ?? [], [result, active]);
 
   // 보고 있는 보기의 값으로 잰다 — 전체 평균이면 평균으로, 서포터 하나면 그 서포터로.
+  // 요리가 자동이면 후보마다 먹는 요리가 다르다 — 후보를 잴 때는 그 후보의 요리로 정한 프리셋과 경우들을 쓴다.
   const list = useMemo(() => scenarios(preset, supports), [preset, supports]);
-  const mix = useMemo(() => (active && list.find((item) => item.key === active.key)?.mix) ?? averageMix(list), [active, list]);
+  const eaten = useMemo(() => {
+    const cache = new Map<string, { preset: Preset; list: ReturnType<typeof scenarios> }>();
+    return (cand: Candidate) => {
+      const own = settle(preset, cand);
+      let hit = cache.get(own.buffs.food);
+      if (!hit) cache.set(own.buffs.food, (hit = { preset: own, list: scenarios(own, supports) }));
+      return hit;
+    };
+  }, [preset, supports]);
+  const mixOf = useMemo(
+    () =>
+      (cand: Candidate): Mix => {
+        const own = eaten(cand).list;
+        return (active && own.find((item) => item.key === active.key)?.mix) ?? averageMix(own);
+      },
+    [eaten, active],
+  );
 
   // 고른 기준을 지금 프리셋에서 다시 만든다. 못 만들면(칸 단계가 바뀌었거나 낀 각인이 제외됐다) 없는 것으로 친다.
   const pinned = useMemo(() => (picked ? remake(preset, picked) : null), [picked, preset]);
@@ -160,17 +178,18 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
     // 고른 기준이 두 곡선 어디에도 없으면 따로 재서 목록에 끼운다.
     let extra: FrontPoint | null = null;
     if (pinned && pinnedKey && result && ![...free, ...front].some((point) => candidateKey(point.cand) === pinnedKey)) {
-      const m = evaluateMix(preset, pinned, mix);
+      const own = eaten(pinned);
+      const m = evaluateMix(own.preset, pinned, mixOf(pinned));
       const loss = result.supports.map((other) => {
-        const own = list.find((item) => item.key === other.key);
-        if (!own) return 0;
-        const at = evaluateMix(preset, pinned, own.mix);
+        const theirs = own.list.find((item) => item.key === other.key);
+        if (!theirs) return 0;
+        const at = evaluateMix(own.preset, pinned, theirs.mix);
         return lossAgainst({ hit: other.front.map((point) => point.m.hit), dps: other.front.map((point) => point.m.dps) }, at.hit, at.dps);
       });
       extra = { cand: pinned, m, loss, ok: !failsCond(preset.cond, m.critRate, m.atk, m.move) };
     }
     return mergeRows(free, front, extra);
-  }, [free, front, pinned, pinnedKey, result, preset, mix, list]);
+  }, [free, front, pinned, pinnedKey, result, preset, eaten, mixOf]);
 
   const keys = useMemo(() => rows.map((row) => row.key), [rows]);
   const selected = Math.max(selectedKey ? keys.indexOf(selectedKey) : -1, 0);
@@ -518,7 +537,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
       {explaining && (
         <CalcDialog
           title={[allocText(shown.cand), `펫 ${petLabel(shown.cand.pet)}`, ...(viewName ? [viewName] : [])].join(' · ')}
-          detail={explain(preset, shown.cand, mix, alone ? SUPPORTER_LABEL[alone] : '서포터 평균')}
+          detail={explain(eaten(shown.cand).preset, shown.cand, mixOf(shown.cand), alone ? SUPPORTER_LABEL[alone] : '서포터 평균')}
           onClose={() => setExplaining(false)}
         />
       )}

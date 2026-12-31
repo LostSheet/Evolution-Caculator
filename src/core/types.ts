@@ -59,8 +59,8 @@ export type SupportSpecs = Record<SupporterId, SupportBuff[]>;
 export interface Buffs {
   /** 만찬의 공격·이동 속도 %. */
   feast: 0 | 5 | 6;
-  /** 개인 요리. 만찬과 같이 걸린다. */
-  food: FoodId;
+  /** 개인 요리. 만찬과 같이 걸린다. 'auto'면 탐색이 고른다. */
+  food: FoodChoice;
   /**
    * 서포터마다의 가중치. 0이면 같이 가지 않는 서포터다.
    * 전체 평균은 이 값으로 가중해서 내고, 손해는 0이 아닌 서포터 전부에서 본다.
@@ -75,6 +75,8 @@ export interface Buffs {
 
 /** 요리 — 없음 · 공속 3% · 이속 3% · 무기 공격력 1% · 2%. */
 export type FoodId = 'none' | 'atk3' | 'move3' | 'weapon1' | 'weapon2';
+/** 요리 설정 — 'auto'면 앱이 요리까지 같이 찾는다(펫의 자동과 같다). */
+export type FoodChoice = FoodId | 'auto';
 
 /** 혼돈 코어의 자리 — 해 · 달 · 별. */
 export type CoreSlot = 'sun' | 'moon' | 'star';
@@ -125,6 +127,8 @@ export interface Candidate {
   points: Points;
   pet: Stat | 'none';
   picks: Pick[];
+  /** 이 세팅이 먹는 요리. 탐색이 낸 후보에는 늘 있다. 없으면 프리셋의 요리다. */
+  food?: FoodId;
 }
 
 export interface Metrics {

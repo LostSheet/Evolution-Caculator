@@ -26,10 +26,10 @@ const BROKEN_KEY = 'arkcalc.v3.broken';
 export type Theme = 'dark' | 'light';
 
 /** 저장 꼴의 번호. 2부터 서포터의 버프 표를 고친 값만 든다. */
-const VERSION = 2;
+const VERSION = 3;
 
 export interface Store {
-  version: 2;
+  version: 3;
   activeId: string;
   theme: Theme;
   /**
@@ -63,7 +63,7 @@ export function defaultPreset(name: string): Preset {
     range: { crit: [0, POINT_MAX], spec: [0, 0], swift: [0, POINT_MAX], prow: [0, POINT_MAX] },
     pet: 'auto',
     // 레이드에서는 거의 늘 받는 것들이라 켠 채로 시작한다. 서포터는 에아달린과 사람 서포터 넷을 똑같이.
-    buffs: { feast: 5, food: 'none', weights: weightsOf([...HUMAN_SUPPORTERS, 'eadalin']), synergyCount: { critRate: 0, critHit: 0 } },
+    buffs: { feast: 5, food: 'auto', weights: weightsOf([...HUMAN_SUPPORTERS, 'eadalin']), synergyCount: { critRate: 0, critHit: 0 } },
     cores: defaultCores(),
     rows: [],
     slots: [0, 0, 0, 0, 0],
@@ -277,7 +277,7 @@ export function sanitizePreset(raw: unknown): Preset | null {
     const source = raw.buffs;
     preset.buffs = {
       feast,
-      food: FOODS.find((item) => item.id === source.food)?.id ?? 'none',
+      food: source.food === 'auto' ? 'auto' : (FOODS.find((item) => item.id === source.food)?.id ?? 'auto'),
       weights,
       synergyCount: counts
         ? { critRate: int(counts.critRate, 0, SYNERGY_MAX, 0), critHit: int(counts.critHit, 0, SYNERGY_MAX, 0) }
@@ -435,9 +435,11 @@ export function readStore(parsed: unknown): Store {
   } else {
     base = baseFrom(read, activeId);
   }
+  // 3 앞의 저장분에서 요리 '없음'은 고른 것이 아니라 처음 값이었다 — 자동으로 옮긴다.
+  if (!(finite(parsed.version, 0) >= 3)) for (const preset of read) if (preset.buffs.food === 'none') preset.buffs = { ...preset.buffs, food: 'auto' };
   const presets = read.map((preset) => withBase(withBooks(preset, books), base));
   // 2 앞의 저장분은 버프 표를 처음 값까지 통째로 들었다. 고친 것과 안 고친 것을 가릴 수 없으니 버리고 처음 값에서 시작한다.
-  const supports = readSupports(parsed.version === VERSION ? parsed.supports : null);
+  const supports = readSupports(finite(parsed.version, 0) >= 2 ? parsed.supports : null);
   return { version: VERSION, activeId, theme: parsed.theme === 'light' ? 'light' : 'dark', books, base, supports, presets };
 }
 

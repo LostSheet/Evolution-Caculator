@@ -4,8 +4,8 @@ import { applyRateGuess, defaultSupports } from './constants';
 import { CORES, CORE_SLOTS, coreCounts, coreOf, coreSteps, coreTotals, defaultCores } from './cores';
 import { combine, explain, type Detail } from './explain';
 import { NO_BUFFS, fixed, pick, preset } from './fixtures';
-import { FOODS, foodOf, weaponPower } from './foods';
-import { search } from './search';
+import { FOODS, foodOf, foodsToTry, settle, weaponPower, withFood } from './foods';
+import { candidateKey, search } from './search';
 import { freshStore, readStore } from './storage';
 import type { CoreId, Cores, Preset } from './types';
 
@@ -44,10 +44,12 @@ describe('계산 내역 (SPEC 5.6)', () => {
       for (const p of [base, full]) {
         const result = search(p);
         const picks = [result.free[0], result.free[result.free.length >> 1], result.free[result.free.length - 1]];
-        for (const scenario of scenarios(p, defaultSupports())) {
-          if (scenario.mix.states.length !== 1) continue;
-          for (const point of picks) {
-            const d = explain(p, point.cand, scenario.mix, '서포터');
+        for (const point of picks) {
+          // 요리가 자동이면 후보마다 먹는 요리가 다르다 — 그 후보의 요리로 정한 프리셋으로 푼다.
+          const own = settle(p, point.cand);
+          for (const scenario of scenarios(own, defaultSupports())) {
+            if (scenario.mix.states.length !== 1) continue;
+            const d = explain(own, point.cand, scenario.mix, '서포터');
             expect(d.exact).toBe(true);
             checkExact(d);
             seen += 1;
@@ -85,9 +87,10 @@ describe('계산 내역 (SPEC 5.6)', () => {
   });
 
   it('경우가 여럿이면 항목은 평균이고, 합계는 화면에 쓰는 값 그대로다', () => {
-    const p = freshStore().presets[0];
+    const auto = freshStore().presets[0];
     const specs = applyRateGuess(defaultSupports(), true);
-    const cand = search(p, { supports: specs }).free[0].cand;
+    const cand = search(auto, { supports: specs }).free[0].cand;
+    const p = settle(auto, cand);
     const d = explain(p, cand, averageMix(scenarios(p, specs)), '서포터 평균');
     expect(d.exact).toBe(false);
     expect(d.m).toEqual(evaluate(p, cand, specs));
@@ -193,9 +196,13 @@ describe('혼돈 코어와 요리 (SPEC 5.1 · 7.1)', () => {
   it('저장 — 없던 저장분은 없음으로 읽고, 자리에 안 맞는 코어는 버린다', () => {
     const read = (patch: object) => readStore({ presets: [{ id: 'a', name: '가', ...patch }] }).presets[0];
     expect(read({}).cores).toEqual(defaultCores());
-    expect(read({ buffs: { feast: 5 } }).buffs.food).toBe('none');
+    expect(read({ buffs: { feast: 5 } }).buffs.food).toBe('auto');
     expect(read({ buffs: { food: 'weapon2' } }).buffs.food).toBe('weapon2');
-    expect(read({ buffs: { food: 'cake' } }).buffs.food).toBe('none');
+    expect(read({ buffs: { food: 'cake' } }).buffs.food).toBe('auto');
+    // 3 앞의 저장분에서 '없음'은 처음 값이었다 — 자동으로 옮긴다. 3부터는 고른 그대로다.
+    expect(read({ buffs: { food: 'none' } }).buffs.food).toBe('auto');
+    const v3 = readStore({ version: 3, presets: [{ id: 'a', name: '가', buffs: { food: 'none' } }] }).presets[0];
+    expect(v3.buffs.food).toBe('none');
     const sun = { id: 'nimble', grade: 'ancient', points: 18 };
     expect(read({ cores: { sun } }).cores.sun).toEqual(sun);
     expect(read({ cores: { moon: sun } }).cores.moon).toEqual({ id: null, grade: 'ancient', points: 18 });
@@ -203,5 +210,65 @@ describe('혼돈 코어와 요리 (SPEC 5.1 · 7.1)', () => {
     const burning = { id: 'burning', grade: 'relic', points: 17 };
     expect(read({ cores: { moon: burning } }).cores.moon).toEqual(burning);
     expect(read({ cores: { star: { id: 'speed', grade: 'hero', points: 15 } } }).cores.star).toEqual({ id: 'speed', grade: 'relic', points: 17 });
+  });
+});
+
+describe('요리를 같이 찾는다 (SPEC 6)', () => {
+  it('견줄 요리 — 정해 두면 그것 하나, 자동이면 무공 2%와 이속 3%, 공격 속도가 닿을 때만 공속 3%도', () => {
+    const auto = (patch: Partial<Preset> = {}) => preset({ buffs: { ...NO_BUFFS, food: 'auto' }, ...patch });
+    expect(foodsToTry(preset({}))).toEqual(['none']);
+    expect(foodsToTry(preset({ buffs: { ...NO_BUFFS, food: 'move3' } }))).toEqual(['move3']);
+    expect(foodsToTry(auto())).toEqual(['weapon2', 'move3']);
+    expect(foodsToTry(auto({ cond: { critMin: null, atkMin: 20, moveMin: null } }))).toEqual(['weapon2', 'move3', 'atk3']);
+    const row = { id: 's', kind: 'speed' as const, on: true, label: '', source: 'atkSpeed' as const, ratio: 50, target: 'critDamage' as const };
+    expect(foodsToTry(auto({ rows: [row] }))).toEqual(['weapon2', 'move3', 'atk3']);
+    expect(foodsToTry(auto({ rows: [{ ...row, on: false }] }))).toEqual(['weapon2', 'move3']);
+  });
+
+  it('자동으로 찾은 프론티어는 요리를 하나씩 정해 찾은 것들을 합친 것과 같다', () => {
+    for (const id of ['valkyrie', 'aeromancer', 'soulfist']) {
+      const base = freshStore().presets.find((item) => item.id === id)!;
+      const p: Preset = { ...base, slots: [7, 7, 0, 0, 1] };
+      expect(p.buffs.food).toBe('auto');
+      const found = search(p);
+      const foods = foodsToTry(p);
+      const each = new Map(foods.map((food) => [food, search(withFood(p, food))]));
+      const used = new Set<string>();
+      for (const [name, pick] of [['front', (r: typeof found) => r.front], ['free', (r: typeof found) => r.free]] as const) {
+        const merged = pick(found);
+        for (let i = 1; i < merged.length; i += 1) {
+          expect(merged[i].m.hit, `${id} ${name}`).toBeLessThanOrEqual(merged[i - 1].m.hit);
+          expect(merged[i].m.dps, `${id} ${name}`).toBeGreaterThan(merged[i - 1].m.dps);
+        }
+        for (const point of merged) {
+          const food = point.cand.food!;
+          used.add(food);
+          // 그 점은 제 요리로 찾은 프론티어에 그대로 있고, 값도 그 요리로 잰 값이다.
+          const twin = pick(each.get(food)!).find((other) => candidateKey(other.cand) === candidateKey(point.cand));
+          expect(twin?.m, `${id} ${name}`).toEqual(point.m);
+          expect(evaluate(settle(p, point.cand), point.cand), `${id} ${name}`).toEqual(point.m);
+        }
+        // 요리를 정해 찾은 어느 점도 합친 프론티어를 넘지 못한다.
+        for (const fixed of each.values()) {
+          for (const point of pick(fixed)) {
+            expect(merged.some((top) => top.m.hit >= point.m.hit * (1 - 1e-12) && top.m.dps >= point.m.dps * (1 - 1e-12)), `${id} ${name}`).toBe(true);
+          }
+        }
+      }
+      expect(found.total).toBe([...each.values()].reduce((acc, item) => acc + item.total, 0));
+      expect(used.size, id).toBeGreaterThan(0);
+    }
+  });
+
+  it('서포터가 여럿이어도 손해는 제 요리째로, 합친 그 서포터의 프론티어에 대고 잰다', () => {
+    const p = freshStore().presets.find((item) => item.id === 'valkyrie')!;
+    const found = search(p);
+    expect(found.supports.length).toBeGreaterThan(1);
+    for (const view of found.supports) {
+      // 그 서포터의 프론티어에 있는 점은 그 서포터와 갈 때 손해가 없다.
+      const at = found.supports.indexOf(view);
+      for (const point of view.front) expect(point.loss[at]).toBeLessThan(1e-9);
+    }
+    for (const point of found.front) expect(point.loss).toHaveLength(found.supports.length);
   });
 });

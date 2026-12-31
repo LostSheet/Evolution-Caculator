@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { foodsToTry } from '../core/foods';
 import { finish, type Scan } from '../core/search';
-import type { Preset, SearchResult, SupportSpecs } from '../core/types';
+import type { FoodId, Preset, SearchResult, SupportSpecs } from '../core/types';
 import type { SearchRequest, SearchResponse } from '../worker/search.worker';
 
 /** 입력이 멎고 이만큼 지나야 다시 계산한다. */
@@ -54,20 +55,28 @@ export function useSearch(preset: Preset, supports: SupportSpecs): { busy: boole
       });
       pool.current = slots;
 
-      const scans: Scan[] = [];
+      // 요리마다 한 번씩 훑는다. 워커 하나가 요리 수만큼 몫을 차례로 받는다.
+      const foods = foodsToTry(job.preset);
+      const scans = new Map<FoodId, Scan[]>(foods.map((food) => [food, []]));
+      let left = foods.length * slots.length;
       slots.forEach((slot, index) => {
         slot.busy = true;
+        let mine = foods.length;
         slot.worker.onmessage = (event: MessageEvent<SearchResponse>) => {
-          slot.busy = false;
+          mine -= 1;
+          if (mine === 0) slot.busy = false;
           if (event.data.gen !== gen) return;
-          scans.push(event.data.scan);
-          if (scans.length < slots.length) return;
+          scans.get(event.data.food)?.push(event.data.scan);
+          left -= 1;
+          if (left > 0) return;
           // 몫들이 다 왔다. 합치는 일은 프론티어의 점 몇백 개만 다루니 여기서 해도 가볍다.
-          setResult(finish(job.preset, { supports: job.supports }, scans));
+          setResult(finish(job.preset, { supports: job.supports }, foods.map((food) => ({ food, scans: scans.get(food) ?? [] }))));
           setDoneKey(key);
         };
-        const request: SearchRequest = { gen, ...job, part: { index, of: slots.length } };
-        slot.worker.postMessage(request);
+        for (const food of foods) {
+          const request: SearchRequest = { gen, ...job, food, part: { index, of: slots.length } };
+          slot.worker.postMessage(request);
+        }
       });
     }, DEBOUNCE_MS);
     return () => clearTimeout(timer);

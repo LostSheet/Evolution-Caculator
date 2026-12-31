@@ -158,7 +158,7 @@ describe('서포터', () => {
       presets: [{ id: 'a', name: '가' }],
     });
     expect(old.supports).toEqual(defaultSupports());
-    expect(old.version).toBe(2);
+    expect(old.version).toBe(3);
   });
 });
 

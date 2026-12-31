@@ -1,8 +1,9 @@
 // 탐색과 프론티어 — SPEC.md 6장.
 import { BOOK_MAX, POINT_MAX, POINT_TOTAL, SLOT_COUNT, SPEED_CAP, defaultSupports } from './constants';
-import { averageMix, bundle, core, emptyMetrics, mixCore, scenarios, statValue, type Mix, type Sums } from './calc';
+import { averageMix, bundle, core, emptyMetrics, evaluateMix, mixCore, scenarios, statValue, type Mix, type Sums } from './calc';
 import { ENGRAVINGS, engravingValue, isUsable, settingOf } from './engravings';
-import type { Candidate, FrontPoint, Pick, Points, Preset, SearchResult, Stat, SupportSpecs, SupporterId } from './types';
+import { foodsToTry, withFood } from './foods';
+import type { Candidate, FoodId, FrontPoint, Pick, Points, Preset, SearchResult, Stat, SupportSpecs, SupporterId } from './types';
 
 /** 프론티어에 담을 때의 여유. DPS가 이만큼도 안 크면 같은 것으로 친다. */
 const EPSILON = 1e-12;
@@ -104,7 +105,7 @@ export function candidateKey(cand: Candidate): string {
     .sort()
     .join('+');
   const p = cand.points;
-  return `${p.crit}.${p.spec}.${p.swift}.${p.prow}|${cand.pet}|${picks}`;
+  return `${p.crit}.${p.spec}.${p.swift}.${p.prow}|${cand.pet}|${picks}${cand.food ? `|${cand.food}` : ''}`;
 }
 
 /**
@@ -446,8 +447,82 @@ function mergeFronts(parts: readonly RawFront[]): RawFront {
   };
 }
 
-/** 훑은 몫들을 합쳐 결과로 만든다 — 프론티어의 점마다 화면 값과 서포터마다의 손해를 잰다. */
-export function finish(preset: Preset, options: SearchOptions, scans: readonly Scan[]): SearchResult {
+/** 요리 하나를 훑은 몫들. */
+export interface FoodScans {
+  food: FoodId;
+  scans: readonly Scan[];
+}
+
+/** 한 방 내림차순으로, 한 방도 DPS도 지지 않는 점만 남긴다. 같으면 먼저 온 것(앞선 요리)이 남는다. */
+function pareto(points: readonly FrontPoint[]): FrontPoint[] {
+  const sorted = [...points].sort((a, b) => b.m.hit - a.m.hit || b.m.dps - a.m.dps);
+  const out: FrontPoint[] = [];
+  let best = -Infinity;
+  for (const point of sorted) {
+    if (point.m.dps <= best * (1 + EPSILON)) continue;
+    out.push(point);
+    best = point.m.dps;
+  }
+  return out;
+}
+
+/**
+ * 훑은 몫들을 합쳐 결과로 만든다. 요리마다 따로 훑은 것이면(FoodScans) 요리마다 끝낸 다음 프론티어를 하나로 합친다 —
+ * 합친 프론티어는 요리까지 같이 찾은 것과 같다. 손해는 합친 서포터별 프론티어에 대고 다시 잰다.
+ */
+export function finish(preset: Preset, options: SearchOptions, scans: readonly Scan[] | readonly FoodScans[]): SearchResult {
+  const groups: readonly FoodScans[] =
+    scans.length > 0 && 'scans' in scans[0] ? (scans as readonly FoodScans[]) : [{ food: foodsToTry(preset)[0], scans: scans as readonly Scan[] }];
+  const parts = groups.map((group) => finishOne(withFood(preset, group.food), options, group.scans, group.food));
+  if (parts.length === 1) return parts[0];
+  if (parts.some((part) => part.lockedOver)) return { count: 0, total: 0, passed: 0, front: [], free: [], supports: [], lockedOver: true };
+
+  const same = parts.every((part) => part.free === part.front);
+  const front = pareto(parts.flatMap((part) => part.front));
+  const free = same ? front : pareto(parts.flatMap((part) => part.free));
+  const supports = parts[0].supports.map((first, i) => {
+    const alike = parts.every((part) => part.supports[i].free === part.supports[i].front);
+    const own = pareto(parts.flatMap((part) => part.supports[i].front));
+    return {
+      key: first.key,
+      passed: parts.reduce((acc, part) => acc + part.supports[i].passed, 0),
+      front: own,
+      free: alike ? own : pareto(parts.flatMap((part) => part.supports[i].free)),
+    };
+  });
+
+  // 손해 — 그 세팅을 (제 요리째로) 들고 서포터마다 갔을 때, 합친 그 서포터의 프론티어에 얼마나 지는가.
+  if (supports.length > 0) {
+    const specs = options.supports ?? defaultSupports();
+    const lists = new Map(groups.map((group) => [group.food, scenarios(withFood(preset, group.food), specs)]));
+    const targets = supports.map((item) => ({ hit: item.front.map((point) => point.m.hit), dps: item.front.map((point) => point.m.dps) }));
+    const seen = new Set<FrontPoint>();
+    const fix = (point: FrontPoint) => {
+      if (seen.has(point)) return;
+      seen.add(point);
+      const food = point.cand.food as FoodId;
+      const eaten = withFood(preset, food);
+      point.loss = (lists.get(food) ?? []).map((item, j) => {
+        const at = evaluateMix(eaten, point.cand, item.mix);
+        return lossAgainst(targets[j], at.hit, at.dps);
+      });
+    };
+    for (const list of [front, free, ...supports.flatMap((item) => [item.front, item.free])]) list.forEach(fix);
+  }
+
+  return {
+    count: parts.reduce((acc, part) => acc + part.count, 0),
+    total: parts.reduce((acc, part) => acc + part.total, 0),
+    passed: parts.reduce((acc, part) => acc + part.passed, 0),
+    front,
+    free,
+    supports,
+    lockedOver: false,
+  };
+}
+
+/** 요리 하나를 훑은 몫들을 합쳐 결과로 만든다 — 프론티어의 점마다 화면 값과 서포터마다의 손해를 잰다. */
+function finishOne(preset: Preset, options: SearchOptions, scans: readonly Scan[], food: FoodId): SearchResult {
   if (scans.length === 0 || scans.some((item) => item.lockedOver)) {
     return { count: 0, total: 0, passed: 0, front: [], free: [], supports: [], lockedOver: true };
   }
@@ -482,7 +557,7 @@ export function finish(preset: Preset, options: SearchOptions, scans: readonly S
             return lossAgainst(fronts[j], probe.hit, probe.dps);
           })
         : [];
-      return { cand, m, loss, ok: within || !failsCond(preset.cond, m.critRate, m.atk, m.move) };
+      return { cand: { ...cand, food }, m, loss, ok: within || !failsCond(preset.cond, m.critRate, m.atk, m.move) };
     });
 
   const average = averageMix(list);
@@ -510,5 +585,9 @@ export function finish(preset: Preset, options: SearchOptions, scans: readonly S
 
 /** 한 번에 훑고 끝낸다. 화면은 여러 워커로 나눠 돌리고(useSearch), 테스트와 작은 탐색은 이것을 쓴다. */
 export function search(preset: Preset, options: SearchOptions = {}): SearchResult {
-  return finish(preset, options, [scan(preset, options)]);
+  return finish(
+    preset,
+    options,
+    foodsToTry(preset).map((food) => ({ food, scans: [scan(withFood(preset, food), options)] })),
+  );
 }

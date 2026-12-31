@@ -71,5 +71,5 @@ export function remake(preset: Preset, cand: Candidate): Candidate | null {
     left.splice(slot, 1);
     picks.push({ id: pick.id, book: Math.min(BOOK_MAX, Math.max(0, Math.round(setting.book))), slotLevel: pick.slotLevel, share: setting.share });
   }
-  return { points: { ...points }, pet: cand.pet, picks };
+  return { points: { ...points }, pet: cand.pet, picks, ...(cand.food ? { food: cand.food } : {}) };
 }

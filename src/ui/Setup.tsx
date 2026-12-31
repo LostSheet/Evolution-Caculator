@@ -38,6 +38,7 @@ import { damageSlots } from '../core/search';
 import { newId, weightsOf } from '../core/storage';
 import type {
   Buffs,
+  FoodChoice,
   CoreId,
   CorePoints,
   CoreSetting,
@@ -97,7 +98,8 @@ const FEASTS: readonly { value: '0' | '5' | '6'; label: string }[] = [
   { value: '6', label: '6%' },
 ];
 
-const FOOD_OPTIONS = FOODS.map((item) => ({ value: item.id, label: item.label }));
+/** 자동이면 앱이 요리까지 같이 찾는다 — 펫의 자동과 같다. */
+const FOOD_OPTIONS: { value: FoodChoice; label: string }[] = [{ value: 'auto', label: '자동' }, ...FOODS.map((item) => ({ value: item.id, label: item.label }))];
 const GRADE_OPTIONS = CORE_GRADES.map((value) => ({ value, label: CORE_GRADE_LABEL[value] }));
 const POINT_OPTIONS = CORE_POINTS.map((value) => ({ value: String(value), label: String(value) }));
 
