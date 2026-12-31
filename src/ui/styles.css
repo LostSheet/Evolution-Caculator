@@ -23,6 +23,10 @@
   --note: #e9a57f;
   --sel: #e3c77a;
   --sel-ink: #2a2414;
+  /* 머리의 API 키와 생활 화면만 쓴다(SPEC-life.md 2장) */
+  --t2: #d3cdbc;
+  --plus: #7ddb92;
+  --minus: #ff917f;
   color-scheme: dark;
 }
 
@@ -43,16 +47,14 @@
   --note: #9c4e1c;
   --sel: #232323;
   --sel-ink: #f2c14e;
+  --t2: #4b4638;
+  --plus: #17703a;
+  --minus: #b3261e;
   color-scheme: light;
 }
 
 * {
   box-sizing: border-box;
-}
-
-/* 가린 것은 display를 따로 준 요소라도 안 보인다 */
-[hidden] {
-  display: none !important;
 }
 
 /* 스크롤 막대의 자리를 늘 둔다 — 짧은 도구로 옮길 때 막대가 사라지면 화면 전체가 옆으로 밀린다 */
@@ -119,12 +121,12 @@ button:disabled {
   visibility: hidden;
 }
 
-/* 머리 — 높이는 어느 도구에서나 49px이다 */
+/* 머리 — 왼쪽에 도구 이름, 오른쪽에 앱 전체의 설정(API 키 · 밝기). 어느 도구에서나 똑같고, 높이는 49px이다 */
 .top {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 32px;
+  gap: 10px;
   border-bottom: 1px solid var(--line-strong);
 }
 
@@ -132,7 +134,7 @@ button:disabled {
 .tool-nav {
   display: flex;
   gap: 26px;
-  z-index: 1;
+  margin-right: auto;
 }
 
 .tool-nav a {
@@ -145,7 +147,7 @@ button:disabled {
   font-weight: 700;
   letter-spacing: -0.02em;
   white-space: nowrap;
-  color: var(--ink3);
+  color: var(--ink2);
   text-decoration: none;
   border-bottom: 2px solid transparent;
 }
@@ -159,19 +161,92 @@ button:disabled {
   border-bottom-color: var(--gold);
 }
 
-.presets {
+/* API 키 단추와 그 아래에 뜨는 창 — 그림자 없이 선만 쓴다 */
+.key-menu {
+  position: relative;
+}
+
+.key-menu .btn.open {
+  border-color: var(--gold);
+}
+
+.key-menu .ok {
+  color: var(--plus);
+  font-weight: 600;
+}
+
+.key-menu .no {
+  color: var(--minus);
+  font-weight: 600;
+}
+
+.key-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  width: 420px;
+  padding: 14px 16px;
+  background: var(--pop);
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+}
+
+.key-pop h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.key-row {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  height: 29px;
+}
+
+.key-row .txt {
+  flex: 1;
+  min-width: 0;
+  height: 29px;
+}
+
+.key-row .ok {
+  margin-right: 8px;
+  font-size: 13.5px;
+}
+
+.key-pop p {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--t2);
+}
+
+.key-pop a {
+  color: var(--ink);
+  text-underline-offset: 3px;
+}
+
+.key-pop a:hover {
+  color: var(--gold-t);
+}
+
+/* 프리셋 줄 — 특성·각인 본문의 맨 위 */
+.sec.presets {
+  display: flex;
   align-items: center;
   gap: 8px;
+  padding: 14px 0;
 }
 
-.preset-sel {
-  width: 220px;
+/* 좁으면 고르는 칸만 줄어든다 */
+.presets > * {
+  flex: none;
 }
 
-.tools {
-  margin-left: auto;
+.presets .preset-sel {
+  flex: 0 1 220px;
+  min-width: 0;
 }
 
 /* 단추 · 입력 */
@@ -1946,37 +2021,26 @@ h2 .seg button.on {
   }
 }
 
-/* 프리셋 칸이 한 줄에 못 드는 폭 — 머리의 선 아래로 내린다. 선 위의 도구 이름과 밝기 단추는 어느 도구에서나 그대로다. */
-@media (max-width: 860px) {
+/* 도구 이름과 설정이 한 줄에 못 드는 폭 — 설정을 윗줄로 올린다. 도구 이름은 늘 머리의 선에 붙어 있다. */
+@media (max-width: 560px) {
   .top {
-    border-bottom: 0;
-  }
-
-  .top::after {
-    content: '';
-    order: 1;
-    flex: 0 0 100%;
-    height: 1px;
-    background: var(--line-strong);
-  }
-
-  .presets {
-    order: 2;
-    flex: 1 0 100%;
-    padding-top: 12px;
-  }
-}
-
-@media (max-width: 480px) {
-  .top {
-    column-gap: 12px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 2px;
   }
 
   .tool-nav {
-    gap: 16px;
+    order: 1;
+    flex: 0 0 100%;
   }
 
-  .tool-nav a {
-    font-size: 17px;
+  .key-menu {
+    position: static;
+  }
+
+  .key-pop {
+    top: 36px;
+    left: 0;
+    width: auto;
   }
 }

@@ -1,7 +1,7 @@
 // 단추에 넣는 선 그림. 글자 대신 써서 자리를 아낀다(SPEC.md 8.3).
 // 색은 글자색을 따르고, 선 굵기는 화면의 다른 선과 맞춘다.
 
-export type GlyphName = 'plus' | 'copy' | 'pencil' | 'trash' | 'gear' | 'moon' | 'sun' | 'glass';
+export type GlyphName = 'plus' | 'copy' | 'pencil' | 'trash' | 'gear' | 'moon' | 'sun' | 'glass' | 'key';
 
 const PATHS: Record<GlyphName, readonly string[]> = {
   /** 새로 만들기 */
@@ -19,6 +19,8 @@ const PATHS: Record<GlyphName, readonly string[]> = {
   ],
   /** 계산 내역 — 돋보기 */
   glass: ['M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13z', 'M15.3 15.3L20 20'],
+  /** API 키 — 열쇠 */
+  key: ['M4.5 15.5a3.5 3.5 0 1 0 7 0 3.5 3.5 0 0 0-7 0', 'M10.6 12.9L19.5 4', 'M16 7.5l2.5 2.5', 'M19.5 4l1.8 1.8'],
   /** 어둡게 — 달 */
   moon: ['M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446A9 9 0 1 1 12 2.992z'],
   /** 밝게 — 해 */

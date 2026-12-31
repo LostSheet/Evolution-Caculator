@@ -16,8 +16,10 @@ import {
 } from '../core/storage';
 import type { Preset, Stat, SupportBuff, SupporterId } from '../core/types';
 import { LifePage } from '../life/LifePage';
+import { ApiKeyMenu } from './ApiKeyMenu';
 import { Seg } from './controls';
 import { Glyph } from './glyphs';
+import { PresetBar } from './PresetBar';
 import { PresetManager } from './PresetManager';
 import { Results } from './Results';
 import { Setup } from './Setup';
@@ -34,7 +36,6 @@ export type UpdatePreset = (change: (preset: Preset) => Preset) => void;
 
 export function App() {
   const [store, setStore] = useState<Store>(loadStore);
-  const [renaming, setRenaming] = useState<string | null>(null);
   // 프리셋 관리 창이 열려 있는가. 순서 · 삭제 · 기본 프리셋 불러오기는 그 창에서만 한다.
   const [managing, setManaging] = useState(false);
   // 지금 열린 도구. 닫힌 쪽은 가려 두기만 한다 — 떼어 내면 찾아 둔 결과와 저장 전의 변경이 사라진다.
@@ -87,16 +88,7 @@ export function App() {
     setStore((prev) => ({ ...prev, supports: { ...prev.supports, [id]: buffs } }));
   }, []);
 
-  const select = (id: string) => {
-    setRenaming(null);
-    setStore((prev) => ({ ...prev, activeId: id }));
-  };
-
-  const commitRename = () => {
-    const name = renaming ?? '';
-    setRenaming(null);
-    setStore((prev) => renamePreset(prev, prev.activeId, name));
-  };
+  const select = (id: string) => setStore((prev) => ({ ...prev, activeId: id }));
 
   return (
     <div className="shell">
@@ -110,76 +102,8 @@ export function App() {
               </a>
             ))}
           </nav>
-          <div className="presets" hidden={tool !== 'stat'}>
-            {renaming == null ? (
-              <select
-                className="sel preset-sel"
-                aria-label="프리셋"
-                value={preset.id}
-                onChange={(event) => select(event.currentTarget.value)}
-              >
-                {store.presets.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                className="txt preset-sel"
-                aria-label="프리셋 이름"
-                autoFocus
-                value={renaming}
-                onChange={(event) => setRenaming(event.currentTarget.value)}
-                onBlur={commitRename}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') commitRename();
-                  if (event.key === 'Escape') setRenaming(null);
-                }}
-              />
-            )}
-            {/* 지금 프리셋에 하는 일만 밖에 둔다. 지우기는 되돌릴 수 없어서 관리 창 안에만 있다. */}
-            {/* 그림 단추다. 올리면 이름이 뜬다. */}
-            <button
-              type="button"
-              className="btn ic"
-              aria-label="새 프리셋"
-              title="새 프리셋"
-              onClick={() => {
-                setRenaming(null);
-                setStore(addPreset);
-              }}
-            >
-              <Glyph name="plus" />
-            </button>
-            <button
-              type="button"
-              className="btn ic"
-              aria-label="복제"
-              title="복제"
-              onClick={() => {
-                setRenaming(null);
-                setStore((prev) => duplicatePreset(prev, prev.activeId));
-              }}
-            >
-              <Glyph name="copy" />
-            </button>
-            <button type="button" className="btn ic" aria-label="이름 바꾸기" title="이름 바꾸기" onClick={() => setRenaming(preset.name)}>
-              <Glyph name="pencil" />
-            </button>
-            <button
-              type="button"
-              className="btn ic"
-              aria-label="프리셋 관리"
-              title="프리셋 관리"
-              onClick={() => {
-                setRenaming(null);
-                setManaging(true);
-              }}
-            >
-              <Glyph name="gear" />
-            </button>
-          </div>
+          {/* 오른쪽에는 앱 전체의 설정만 둔다. 도구의 것(프리셋)은 그 도구의 본문에 있다. */}
+          <ApiKeyMenu />
           <div className="tools">
             <Seg
               label="화면 밝기"
@@ -207,7 +131,17 @@ export function App() {
         )}
 
         <div className={tool === 'stat' ? 'cols' : 'cols off'}>
-          <Setup preset={preset} update={update} setBook={setBook} setBase={setBase} supports={store.supports} setSupport={setSupport} />
+          <Setup preset={preset} update={update} setBook={setBook} setBase={setBase} supports={store.supports} setSupport={setSupport}>
+            <PresetBar
+              presets={store.presets}
+              active={preset}
+              onSelect={select}
+              onNew={() => setStore(addPreset)}
+              onDuplicate={() => setStore((prev) => duplicatePreset(prev, prev.activeId))}
+              onRename={(name) => setStore((prev) => renamePreset(prev, prev.activeId, name))}
+              onManage={() => setManaging(true)}
+            />
+          </Setup>
           <Results key={preset.id} preset={preset} supports={store.supports} />
         </div>
 

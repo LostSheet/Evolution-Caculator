@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import {
   BOOK_MAX,
   CRIT_HIT_SYNERGY,
@@ -529,7 +529,10 @@ export function Setup({
   setBase,
   supports,
   setSupport,
+  children,
 }: {
+  /** 세팅 칸의 첫 줄 — 프리셋 줄. */
+  children: ReactNode;
   preset: Preset;
   update: UpdatePreset;
   /** 유물 단계는 프리셋이 아니라 전체의 것이라 따로 받는다. */
@@ -552,6 +555,7 @@ export function Setup({
 
   return (
     <section className="setup" aria-label="세팅">
+      {children}
       <div className="sec">
         <h2>특성</h2>
         <table className="stat-t">

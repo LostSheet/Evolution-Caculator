@@ -1,5 +1,6 @@
 // 생활 물약 · 정수 — SPEC-life.md 2장. 격자표 한 장: 시세 · 획득량 → 10개 묶음 비교 → 본전 획득량.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { showKeyMenu, useApiKey } from '../ui/apiKey';
 import { comma } from '../ui/format';
 import {
   BUNDLE_COUNT,
@@ -16,8 +17,8 @@ import {
   type LifeInput,
   type LifeRow,
 } from './calc';
-import { cleanKey, fetchCrystalPrice, MarketError, type MarketErrorKind } from './market';
-import { loadApiKey, loadState, saveApiKey, saveState, type LifeState } from './store';
+import { fetchCrystalPrice, MarketError, type MarketErrorKind } from './market';
+import { loadState, saveState, type LifeState } from './store';
 import './life.css';
 
 const SAVE_DELAY_MS = 300;
@@ -49,9 +50,7 @@ const gold = (value: number): string => `${value < 0 ? MINUS : ''}${comma(Math.a
 /** active: 이 도구가 열려 있는가. 닫혀 있을 때도 가려진 채 남아 있어, 돌아오면 그대로다. */
 export function LifePage({ active }: { active: boolean }) {
   const [state, setState] = useState<LifeState>(loadState);
-  const [apiKey, setApiKey] = useState(loadApiKey);
-  /** 키를 적는 중인 글자. null이면 적는 칸이 닫혀 있다. */
-  const [draft, setDraft] = useState<string | null>(null);
+  const { key: apiKey, saves } = useApiKey();
   const [fetching, setFetching] = useState<Fetching>({ status: 'idle' });
   const requested = useRef(0);
   /** 이번 방문에서 마지막으로 불러 본 때. */
@@ -79,6 +78,12 @@ export function LifePage({ active }: { active: boolean }) {
     }
   }, []);
 
+  /** 부르던 것을 버린다 — 늦게 온 답이 지금 값을 덮지 않게. */
+  const forget = useCallback(() => {
+    requested.current++;
+    setFetching({ status: 'idle' });
+  }, []);
+
   // 열 때 — 받은 값이 오래됐으면 다시 받는다. 받은 값이 없으면 방문마다 한 번만 받는다:
   // 도구를 오갈 때마다 받으면 손으로 고친 값을 덮고, 실패한 것을 되풀이한다.
   const open = useRef(() => {});
@@ -92,26 +97,18 @@ export function LifePage({ active }: { active: boolean }) {
     if (active) open.current();
   }, [active]);
 
-  const commitKey = () => {
-    const key = cleanKey(draft ?? '');
-    if (!key) return;
-    setDraft(null);
-    saveApiKey(key);
-    setApiKey(key);
-    void refresh(key);
-  };
-
-  const dropKey = () => {
-    requested.current++;
-    saveApiKey('');
-    setApiKey('');
-    setFetching({ status: 'idle' });
-  };
+  // 머리의 창에서 키를 저장하면 바로 받고, 지우면 부르던 것을 버린다.
+  const handled = useRef(saves);
+  useEffect(() => {
+    if (handled.current === saves) return;
+    handled.current = saves;
+    if (apiKey) void refresh(apiKey);
+    else forget();
+  }, [saves, apiKey, refresh, forget]);
 
   const editPrice = (value: number) => {
     // 불러오는 중에 손으로 고치면 손으로 고친 값이 이긴다.
-    requested.current++;
-    setFetching({ status: 'idle' });
+    forget();
     setState((prev) => ({ input: { ...prev.input, crystalPrice: value }, fetchedAt: null, yday: null }));
   };
 
@@ -121,16 +118,15 @@ export function LifePage({ active }: { active: boolean }) {
   const defaulted = input.energy === YIELD_DEFAULT.energy && input.crystals === YIELD_DEFAULT.crystals;
 
   // 결정 값이 어디서 왔는가 — 새로고침 단추 앞의 한 토막. 폭이 정해진 자리라 글이 바뀌어도 단추는 안 움직인다.
-  let source: ReactNode;
-  if (!apiKey) source = 'API 키 필요';
-  else if (fetching.status === 'busy') source = '불러오는 중';
+  let source: ReactNode = '직접 입력 중';
+  if (fetching.status === 'busy') source = '불러오는 중';
   else if (state.fetchedAt != null) {
     source = (
       <>
-        최저가 <span className="n">{stamp(state.fetchedAt)}</span>
+        거래소 최저가 <span className="n">{stamp(state.fetchedAt)}</span>
       </>
     );
-  } else source = '직접 입력';
+  }
 
   return (
     <div className={active ? 'life' : 'life off'}>
@@ -152,42 +148,60 @@ export function LifePage({ active }: { active: boolean }) {
           </colgroup>
           <tbody>
             <tr>
-              <th>크리스탈</th>
+              <th>
+                <Pic id="crystal" />
+                크리스탈
+              </th>
               <td colSpan={2}>
                 <span className="n">100</span>개
               </td>
               <td className="in">
                 <label className="cell">
                   <CellInput label="크리스탈 100개의 골드 값" value={input.crystalGold} onChange={(value) => set({ crystalGold: value })} />
+                  <Pic id="gold" />
                 </label>
               </td>
               <td className="note">화폐 거래소 구매가 · 직접 입력</td>
             </tr>
             <tr>
-              <th>생명의 결정</th>
+              <th>
+                <Pic id="life-crystal" />
+                생명의 결정
+              </th>
               <td colSpan={2}>
                 <span className="n">100</span>개
               </td>
               <td className="in">
                 <label className="cell">
                   <CellInput label="생명의 결정 100개의 골드 값" value={input.crystalPrice} onChange={editPrice} />
+                  <Pic id="gold" />
                 </label>
               </td>
               <td className="note">
                 <div className="note-l">
-                  <span className="source">{source}</span>
-                  <button
-                    type="button"
-                    className="btn sm"
-                    disabled={!apiKey}
-                    onClick={() => {
-                      if (fetching.status !== 'busy') void refresh(apiKey);
-                    }}
-                  >
-                    새로고침
-                  </button>
+                  {apiKey ? (
+                    <>
+                      <span className="source">{source}</span>
+                      <button
+                        type="button"
+                        className="btn sm"
+                        onClick={() => {
+                          if (fetching.status !== 'busy') void refresh(apiKey);
+                        }}
+                      >
+                        새로고침
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span>직접 입력 중</span>
+                      <button type="button" className="btn sm" onClick={() => showKeyMenu(true)}>
+                        API 키 넣기
+                      </button>
+                    </>
+                  )}
                   {fetching.status === 'fail' ? (
-                    <span className="warn-t" role="status">
+                    <span className="fail" role="status">
                       {ERRORS[fetching.kind]}
                     </span>
                   ) : (
@@ -215,7 +229,10 @@ export function LifePage({ active }: { active: boolean }) {
               <td className="in arrow">→</td>
               <td className="in">
                 <div className="cell step">
-                  <small>생명의 결정</small>
+                  <small>
+                    <Pic id="life-crystal" />
+                    결정
+                  </small>
                   <button
                     type="button"
                     className="btn n"
@@ -247,64 +264,16 @@ export function LifePage({ active }: { active: boolean }) {
                 </div>
               </td>
             </tr>
-            <tr>
-              <th>API 키</th>
-              {draft != null ? (
-                <>
-                  <td className="in" colSpan={2}>
-                    <label className="cell">
-                      <input
-                        className="key"
-                        type="password"
-                        aria-label="API 키"
-                        autoComplete="off"
-                        autoFocus
-                        value={draft}
-                        onChange={(event) => setDraft(event.currentTarget.value)}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter') commitKey();
-                          if (event.key === 'Escape') setDraft(null);
-                        }}
-                      />
-                    </label>
-                  </td>
-                  <td>
-                    <span className="btns">
-                      <button type="button" className="btn sm" disabled={!cleanKey(draft)} onClick={commitKey}>
-                        저장
-                      </button>
-                      <button type="button" className="btn sm" onClick={() => setDraft(null)}>
-                        취소
-                      </button>
-                    </span>
-                  </td>
-                </>
-              ) : (
-                <>
-                  <td colSpan={2}>{apiKey ? <b className="pos">등록됨</b> : <span className="zero">없음</span>}</td>
-                  <td>
-                    <span className="btns">
-                      <button type="button" className="btn sm" onClick={() => setDraft('')}>
-                        {apiKey ? '바꾸기' : '넣기'}
-                      </button>
-                      {apiKey && (
-                        <button type="button" className="btn sm" onClick={dropKey}>
-                          지우기
-                        </button>
-                      )}
-                    </span>
-                  </td>
-                </>
-              )}
-              <td className="note">{apiKey ? '이 브라우저에만 저장' : '로스트아크 개발자 센터에서 발급 · 이 브라우저에만 저장'}</td>
-            </tr>
           </tbody>
         </table>
       </div>
 
       <div className="earn">
         <b className="n">{comma(result.earn)}</b>
-        <span>골드</span>
+        <span className="unit">
+          <Pic id="gold" />
+          골드
+        </span>
         <span className="cap">
           {BUNDLE_COUNT}개 묶음 = 생명의 기운 <span className="n">{comma(BUNDLE_ENERGY)}</span> → 생명의 결정 <span className="n">{comma(result.bundleCrystals)}</span>개 → 판매 (수수료 제외)
         </span>
@@ -313,8 +282,8 @@ export function LifePage({ active }: { active: boolean }) {
       <div className="cap-row near">
         <h2>{BUNDLE_COUNT}개 묶음 비교</h2>
         <span className="cap">
-          도약의 정수 {BUNDLE_COUNT}개 <span className="n">{LEAP_BUNDLE_CRYSTAL}</span>크리스탈 = <span className="n">{comma(goldOf(LEAP_BUNDLE_CRYSTAL, input.crystalGold))}</span>골드 · 회복물약 {BUNDLE_COUNT}개{' '}
-          <span className="n">{POTION_BUNDLE_CRYSTAL}</span>크리스탈 = <span className="n">{comma(goldOf(POTION_BUNDLE_CRYSTAL, input.crystalGold))}</span>골드
+          <span className="epic">도약의 정수</span> {BUNDLE_COUNT}개 <span className="n">{LEAP_BUNDLE_CRYSTAL}</span>크리스탈 = <span className="n">{comma(goldOf(LEAP_BUNDLE_CRYSTAL, input.crystalGold))}</span>골드 ·{' '}
+          <span className="rare">회복물약</span> {BUNDLE_COUNT}개 <span className="n">{POTION_BUNDLE_CRYSTAL}</span>크리스탈 = <span className="n">{comma(goldOf(POTION_BUNDLE_CRYSTAL, input.crystalGold))}</span>골드
         </span>
       </div>
       <div className="grid-box">
@@ -332,9 +301,18 @@ export function LifePage({ active }: { active: boolean }) {
             <tr>
               <th>생명의 기운</th>
               <th>도약의 정수</th>
-              <th className="r">크리스탈</th>
-              <th className="r">구매값</th>
-              <th className="r">남는 골드</th>
+              <th className="r">
+                <Pic id="crystal" />
+                크리스탈
+              </th>
+              <th className="r">
+                <Pic id="gold" />
+                구매값
+              </th>
+              <th className="r">
+                <Pic id="gold" />
+                남는 골드
+              </th>
               <th className="r">시간</th>
               <th className="r">시간당 수익</th>
             </tr>
@@ -344,13 +322,29 @@ export function LifePage({ active }: { active: boolean }) {
               <tr key={index} className={index === 2 ? 'cut' : undefined}>
                 {!row.leap && (
                   <th className="grp" rowSpan={2}>
-                    {row.potion ? `물약 ${BUNDLE_COUNT}개 구매` : '가진 기운'}
+                    {row.potion ? (
+                      <>
+                        <Pic id="potion" />
+                        <span className="rare">물약 {BUNDLE_COUNT}개</span> 구매
+                      </>
+                    ) : (
+                      '가진 기운'
+                    )}
                   </th>
                 )}
-                <th>{row.leap ? `정수 ${BUNDLE_COUNT}개` : '없이'}</th>
-                <td className="r n">{row.crystal > 0 ? comma(row.crystal) : <span className="zero">—</span>}</td>
-                <td className="r n">{row.cost > 0 ? gold(-row.cost) : <span className="zero">—</span>}</td>
-                <td className={`r n res ${row.left < 0 ? 'neg' : ''}`}>{gold(row.left)}</td>
+                <th>
+                  {row.leap ? (
+                    <>
+                      <Pic id="leap" />
+                      <span className="epic">정수 {BUNDLE_COUNT}개</span>
+                    </>
+                  ) : (
+                    '없이'
+                  )}
+                </th>
+                <td className="r n">{row.crystal > 0 ? comma(row.crystal) : <span className="dash">—</span>}</td>
+                <td className="r n minus">{row.cost > 0 ? gold(-row.cost) : <span className="dash">—</span>}</td>
+                <td className={`r n res ${row.left < 0 ? 'minus' : ''}`}>{gold(row.left)}</td>
                 <td className="r n">{row.time * 100}%</td>
                 <Rate row={row} />
               </tr>
@@ -382,8 +376,14 @@ export function LifePage({ active }: { active: boolean }) {
             </tr>
           </thead>
           <tbody>
-            <Even label="도약의 정수 · 시간당 수익 ×1.00" value={result.even.leap} now={input.crystals} />
-            <Even label="물약 구매 · 남는 골드 0" value={result.even.potion} now={input.crystals} />
+            <Even value={result.even.leap} now={input.crystals}>
+              <Pic id="leap" />
+              <span className="epic">도약의 정수</span> · 시간당 수익 ×1.00
+            </Even>
+            <Even value={result.even.potion} now={input.crystals}>
+              <Pic id="potion" />
+              <span className="rare">물약</span> 구매 · 남는 골드 0
+            </Even>
           </tbody>
         </table>
       </div>
@@ -393,6 +393,11 @@ export function LifePage({ active }: { active: boolean }) {
       </p>
     </div>
   );
+}
+
+/** 이름 앞의 게임 그림 — 이름을 대신하지 않으니 읽어 주지 않는다(alt 비움). 출처는 SPEC.md 7장. */
+function Pic({ id }: { id: 'gold' | 'crystal' | 'life-crystal' | 'potion' | 'leap' }) {
+  return <img className="pic" src={`${import.meta.env.BASE_URL}icons/life/${id}.png`} alt="" width={26} height={26} />;
 }
 
 /** 칠한 칸 안의 숫자 칸 — 칸 전체가 입력이다. 자릿수 쉼표를 붙여 보이고, 치는 동안에는 친 글자를 그대로 둔다. */
@@ -422,22 +427,29 @@ function CellInput({ value, onChange, label, integer = false }: { value: number;
 }
 
 function Rate({ row }: { row: LifeRow }) {
-  if (row.rate == null) return <td className="r n zero">—</td>;
-  if (row.left < 0) return <td className="r res neg">적자</td>;
+  if (row.rate == null) {
+    return (
+      <td className="r n">
+        <span className="dash">—</span>
+      </td>
+    );
+  }
+  if (row.left < 0) return <td className="r res minus">적자</td>;
   const text = row.rate.toFixed(2);
-  // 기준 줄(×1.00)과 그보다 낮은 값은 색을 입히지 않는다 — 금색은 오를 때만.
-  return <td className={`r n res ${Number(text) > 1 ? 'pos' : ''}`}>×{text}</td>;
+  // 기준 줄(×1.00)과 그보다 낮은 값은 색을 입히지 않는다 — 초록은 오를 때만.
+  return <td className={`r n res ${Number(text) > 1 ? 'plus' : ''}`}>×{text}</td>;
 }
 
-function Even({ label, value, now }: { label: string; value: number | null; now: number }) {
+function Even({ value, now, children }: { value: number | null; now: number; children: ReactNode }) {
   const even = value == null ? null : Math.round(value);
   const gap = even == null ? 0 : Math.round(now) - even;
+  const dash = <span className="dash">—</span>;
   return (
     <tr>
-      <th>{label}</th>
-      <td className="r n res">{even == null ? <span className="zero">—</span> : `${comma(even)}개`}</td>
+      <th>{children}</th>
+      <td className="r n res">{even == null ? dash : `${comma(even)}개`}</td>
       <td className="r n">{comma(now)}개</td>
-      <td className={`r n res ${gap > 0 ? 'pos' : gap < 0 ? 'neg' : 'zero'}`}>{even == null ? '—' : gap > 0 ? `+${comma(gap)}` : gold(gap)}</td>
+      <td className={`r n res ${gap > 0 ? 'plus' : gap < 0 ? 'minus' : ''}`}>{even == null ? dash : gap > 0 ? `+${comma(gap)}` : gold(gap)}</td>
     </tr>
   );
 }
