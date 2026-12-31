@@ -6,6 +6,7 @@ https://github.com/LostSheet/Evolution-Caculator
 public/icons/ 와 docs/icons/ 아래의 그림은 이 라이선스의 대상이 아니다.
 로스트아크의 그림이고 저작권은 스마일게이트 RPG에 있다. 게임의 특성 · 각인 · 직업 · 동료를
 알아보게 하려고만 넣었다. 받은 곳은 SPEC.md 7장에 적혀 있다.
+public/icons/life/ 의 그림(골드 · 크리스탈 · 생명의 결정 · 생명의 기운 회복물약 · 도약의 정수)도 같은 공식 서버 cdn-lostark.game.onstove.com에서 2027-01-01에 받았다.
 
 The images under public/icons/ and docs/icons/ are NOT covered by the MIT license.
 They are game assets of Lost Ark, (c) Smilegate RPG, included only to label the
