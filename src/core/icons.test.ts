@@ -18,6 +18,10 @@ describe('이름 앞의 그림', () => {
     expect(missing).toEqual([]);
   });
 
+  it('생활 화면의 그림이 있다', () => {
+    expect(['gold', 'crystal', 'life-crystal', 'potion', 'leap'].filter((id) => !present(`life/${id}.png`))).toEqual([]);
+  });
+
   it('특성마다 그림이 있다', () => {
     expect(STATS.filter((key) => !present(`stats/${key}.png`))).toEqual([]);
   });
