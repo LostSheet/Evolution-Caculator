@@ -414,9 +414,9 @@ input.pm-name {
   border-top: 1px solid var(--line-strong);
 }
 
-/* 계산 내역 창 */
+/* 계산 내역 창 — 맨 위에 결론, 그 아래에 배수마다 한 덩어리 */
 .pm.calc {
-  width: 700px;
+  width: 760px;
 }
 
 .pm.calc h2 {
@@ -429,66 +429,121 @@ input.pm-name {
   scrollbar-color: var(--line-strong) transparent;
 }
 
-.calc-b table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13.5px;
+/* 결론 — 한 방과 그것을 만든 배수들 */
+.csum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin-top: 6px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-strong);
 }
 
-.calc-b th,
-.calc-b td {
-  padding: 4px 0;
-  line-height: 21px;
-  vertical-align: top;
+.csum .k {
+  display: block;
+  font-size: 12.5px;
+  color: var(--ink3);
 }
 
-.calc-b th {
-  padding-right: 14px;
+.csum .res .v {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--gold-t);
+}
+
+.csum .fac {
+  display: flex;
+  align-items: flex-end;
+}
+
+.csum .op {
+  padding: 0 10px 3px;
+  font-size: 15px;
+  color: var(--ink3);
+}
+
+.csum .fac .v {
+  font-size: 17px;
   font-weight: 600;
-  text-align: left;
-  white-space: nowrap;
+  line-height: 1.2;
 }
 
-.calc-b td.n {
-  padding-right: 18px;
-  font-size: 14.5px;
-  font-weight: 600;
-  text-align: right;
-  white-space: nowrap;
+.csum .avg {
+  margin: 0 0 3px auto;
+  font-size: 12px;
+  color: var(--ink3);
 }
 
-/* 다른 줄의 재료가 되는 값 */
-.calc-b .sub th {
-  padding-left: 14px;
-  font-weight: 400;
-  color: var(--ink2);
+.ccols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 34px;
 }
 
-.calc-b .rule th,
-.calc-b .rule td {
-  padding-top: 8px;
+.ccols.foot {
+  margin-top: 16px;
+  border-top: 1px solid var(--line-strong);
+}
+
+/* 배수 하나의 덩어리 */
+.cb {
+  padding-top: 14px;
+}
+
+.cb + .cb {
+  margin-top: 14px;
   border-top: 1px solid var(--line);
 }
 
-.calc-b tr:has(+ .rule) th,
-.calc-b tr:has(+ .rule) td {
-  padding-bottom: 8px;
+.ch {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 4px;
+  font-size: 14px;
+  font-weight: 600;
 }
 
-.calc-b .tms {
-  width: 100%;
+.ch .n {
+  font-size: 15px;
+  color: var(--gold-t);
+}
+
+/* 그 배수의 재료가 되는 값 — 세로선으로 한 단 들인다 */
+.cs {
+  margin: 8px 0 0 2px;
+  padding-left: 11px;
+  border-left: 2px solid var(--line-strong);
+}
+
+.csh {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* 항목 — 이름은 왼쪽, 값은 오른쪽 */
+.ci {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12.5px;
+  line-height: 1.75;
   color: var(--ink2);
 }
 
-/* 항목 하나는 줄이 바뀌어도 안 갈라진다 */
-.calc-b .tm {
-  display: inline-block;
-  margin-right: 16px;
+.ci .n {
+  color: var(--ink);
+  white-space: nowrap;
 }
 
-.calc-b .tm b {
-  font-weight: 500;
-  color: var(--ink);
+/* 재료들로 합계를 셈한 식 */
+.cx {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--line);
 }
 
 /* 두 칸 */

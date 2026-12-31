@@ -542,7 +542,7 @@ export function Results({ preset, supports }: { preset: Preset; supports: Suppor
       </div>
       {explaining && (
         <CalcDialog
-          title={[allocText(shown.cand), `펫 ${petLabel(shown.cand.pet)}`, ...(viewName ? [viewName] : [])].join(' · ')}
+          title={[allocText(shown.cand), `펫 ${petLabel(shown.cand.pet)}`, `요리 ${foodOf(eaten(shown.cand).preset.buffs.food).label}`, ...(viewName ? [viewName] : [])].join(' · ')}
           detail={explain(eaten(shown.cand).preset, shown.cand, mixOf(shown.cand), alone ? SUPPORTER_LABEL[alone] : '서포터 평균')}
           onClose={() => setExplaining(false)}
         />
