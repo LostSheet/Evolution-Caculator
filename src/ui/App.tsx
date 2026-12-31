@@ -21,7 +21,7 @@ import { Glyph } from './glyphs';
 import { PresetManager } from './PresetManager';
 import { Results } from './Results';
 import { Setup } from './Setup';
-import { TOOLS, useTool } from './tools';
+import { TOOLS, useTool, useToolScroll } from './tools';
 
 const SAVE_DELAY_MS = 300;
 
@@ -37,8 +37,12 @@ export function App() {
   const [renaming, setRenaming] = useState<string | null>(null);
   // 프리셋 관리 창이 열려 있는가. 순서 · 삭제 · 기본 프리셋 불러오기는 그 창에서만 한다.
   const [managing, setManaging] = useState(false);
-  // 지금 열린 도구. 특성·각인 쪽은 가려 두기만 한다 — 떼어 내면 찾아 둔 결과와 저장 전의 변경이 사라진다.
+  // 지금 열린 도구. 닫힌 쪽은 가려 두기만 한다 — 떼어 내면 찾아 둔 결과와 저장 전의 변경이 사라진다.
   const tool = useTool();
+  useToolScroll(tool);
+  // 생활 화면은 처음 열 때 만들고, 그 뒤로는 남겨 둔다.
+  const [lifeOpened, setLifeOpened] = useState(tool === 'life');
+  if (tool === 'life' && !lifeOpened) setLifeOpened(true);
 
   useEffect(() => {
     document.title = TOOLS.find((item) => item.id === tool)?.name ?? document.title;
@@ -98,17 +102,13 @@ export function App() {
     <div className="shell">
       <div className="wrap">
         <header className="top">
-          {/* 도구 이름들. 열린 것이 제목이고, 나머지는 그리로 가는 링크다. */}
+          {/* 도구 이름들. 열렸든 아니든 같은 크기로 같은 자리에 선다 — 색과 밑줄만 다르다. */}
           <nav className="tool-nav" aria-label="도구">
-            {TOOLS.map((item) =>
-              item.id === tool ? (
-                <h1 key={item.id}>{item.name}</h1>
-              ) : (
-                <a key={item.id} href={item.hash}>
-                  {item.name}
-                </a>
-              ),
-            )}
+            {TOOLS.map((item) => (
+              <a key={item.id} href={item.hash} aria-current={item.id === tool ? 'page' : undefined}>
+                {item.name}
+              </a>
+            ))}
           </nav>
           <div className="presets" hidden={tool !== 'stat'}>
             {renaming == null ? (
@@ -206,12 +206,12 @@ export function App() {
           />
         )}
 
-        <div className="cols" hidden={tool !== 'stat'}>
+        <div className={tool === 'stat' ? 'cols' : 'cols off'}>
           <Setup preset={preset} update={update} setBook={setBook} setBase={setBase} supports={store.supports} setSupport={setSupport} />
           <Results key={preset.id} preset={preset} supports={store.supports} />
         </div>
 
-        {tool === 'life' && <LifePage />}
+        {lifeOpened && <LifePage active={tool === 'life'} />}
       </div>
     </div>
   );

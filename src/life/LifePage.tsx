@@ -1,14 +1,16 @@
-// 생활 물약 · 정수 — SPEC-life.md 2장. 왼쪽에 시세와 획득량, 오른쪽에 한 묶음의 비교.
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Hint, NumInput } from '../ui/controls';
+// 생활 물약 · 정수 — SPEC-life.md 2장. 격자표 한 장: 시세 · 획득량 → 10개 묶음 비교 → 본전 획득량.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { comma } from '../ui/format';
 import {
   BUNDLE_COUNT,
   BUNDLE_ENERGY,
   evaluate,
   feeOf,
+  goldOf,
   ITEM_ENERGY,
+  LEAP_BUNDLE_CRYSTAL,
   LEAP_WEEKLY,
+  POTION_BUNDLE_CRYSTAL,
   POTION_WEEKLY,
   YIELD_DEFAULT,
   type LifeInput,
@@ -44,13 +46,16 @@ const stamp = (at: number): string => {
 /** 골드 — 음수에는 진짜 빼기 기호. */
 const gold = (value: number): string => `${value < 0 ? MINUS : ''}${comma(Math.abs(value))}`;
 
-export function LifePage() {
+/** active: 이 도구가 열려 있는가. 닫혀 있을 때도 가려진 채 남아 있어, 돌아오면 그대로다. */
+export function LifePage({ active }: { active: boolean }) {
   const [state, setState] = useState<LifeState>(loadState);
   const [apiKey, setApiKey] = useState(loadApiKey);
   /** 키를 적는 중인 글자. null이면 적는 칸이 닫혀 있다. */
   const [draft, setDraft] = useState<string | null>(null);
   const [fetching, setFetching] = useState<Fetching>({ status: 'idle' });
   const requested = useRef(0);
+  /** 이번 방문에서 마지막으로 불러 본 때. */
+  const triedAt = useRef(0);
 
   useEffect(() => {
     const timer = setTimeout(() => saveState(state), SAVE_DELAY_MS);
@@ -61,6 +66,7 @@ export function LifePage() {
 
   const refresh = useCallback(async (key: string) => {
     const turn = ++requested.current;
+    triedAt.current = Date.now();
     setFetching({ status: 'busy' });
     try {
       const price = await fetchCrystalPrice(key);
@@ -73,268 +79,365 @@ export function LifePage() {
     }
   }, []);
 
-  // 화면을 열 때 — 키가 있고 받은 값이 없거나 오래됐으면 한 번 받는다.
+  // 열 때 — 받은 값이 오래됐으면 다시 받는다. 받은 값이 없으면 방문마다 한 번만 받는다:
+  // 도구를 오갈 때마다 받으면 손으로 고친 값을 덮고, 실패한 것을 되풀이한다.
+  const open = useRef(() => {});
+  open.current = () => {
+    if (!apiKey) return;
+    const { fetchedAt } = state;
+    const due = fetchedAt == null ? triedAt.current === 0 : Date.now() - Math.max(fetchedAt, triedAt.current) > STALE_MS;
+    if (due) void refresh(apiKey);
+  };
   useEffect(() => {
-    const { fetchedAt } = loadState();
-    const key = loadApiKey();
-    if (key && (fetchedAt == null || Date.now() - fetchedAt > STALE_MS)) void refresh(key);
-  }, [refresh]);
+    if (active) open.current();
+  }, [active]);
 
   const commitKey = () => {
     const key = cleanKey(draft ?? '');
-    setDraft(null);
     if (!key) return;
+    setDraft(null);
     saveApiKey(key);
     setApiKey(key);
     void refresh(key);
   };
 
+  const dropKey = () => {
+    requested.current++;
+    saveApiKey('');
+    setApiKey('');
+    setFetching({ status: 'idle' });
+  };
+
+  const editPrice = (value: number) => {
+    // 불러오는 중에 손으로 고치면 손으로 고친 값이 이긴다.
+    requested.current++;
+    setFetching({ status: 'idle' });
+    setState((prev) => ({ input: { ...prev.input, crystalPrice: value }, fetchedAt: null, yday: null }));
+  };
+
   const { input } = state;
   const result = evaluate(input);
-  const net = input.crystalPrice - feeOf(input.crystalPrice);
+  const net = Math.max(0, input.crystalPrice - feeOf(input.crystalPrice));
   const defaulted = input.energy === YIELD_DEFAULT.energy && input.crystals === YIELD_DEFAULT.crystals;
 
+  // 결정 값이 어디서 왔는가 — 새로고침 단추 앞의 한 토막. 폭이 정해진 자리라 글이 바뀌어도 단추는 안 움직인다.
+  let source: ReactNode;
+  if (!apiKey) source = 'API 키 필요';
+  else if (fetching.status === 'busy') source = '불러오는 중';
+  else if (state.fetchedAt != null) {
+    source = (
+      <>
+        최저가 <span className="n">{stamp(state.fetchedAt)}</span>
+      </>
+    );
+  } else source = '직접 입력';
+
   return (
-    <div className="cols">
-      <section className="setup">
-        <div className="sec">
-          <h2>시세</h2>
-          <table className="stat-t life-in">
-            <tbody>
-              <tr>
-                <th>크리스탈</th>
-                <td className="lbl">100개</td>
-                <td>
-                  <NumInput className="wide" label="크리스탈 100개의 골드 값" value={input.crystalGold} min={0} onChange={(value) => set({ crystalGold: value ?? 0 })} />
-                </td>
-                <td className="lbl">골드</td>
-              </tr>
-              <tr>
-                <th>생명의 결정</th>
-                <td className="lbl">100개</td>
-                <td>
-                  <NumInput
-                    className="wide"
-                    label="생명의 결정 100개의 골드 값"
-                    value={input.crystalPrice}
-                    min={0}
-                    onChange={(value) => setState((prev) => ({ input: { ...prev.input, crystalPrice: value ?? 0 }, fetchedAt: null, yday: null }))}
-                  />
-                </td>
-                <td className="lbl">
-                  골드 <span className="cap">수수료 빼고 <span className="n">{comma(Math.max(0, net))}</span></span>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <div className="line">
-            <button type="button" className="btn sm" disabled={!apiKey || fetching.status === 'busy'} onClick={() => void refresh(apiKey)}>
-              거래소 최저가
-            </button>
-            {fetching.status === 'busy' && <span className="cap">불러오는 중</span>}
-            {fetching.status === 'fail' && <span className="cap warn-t">{ERRORS[fetching.kind]}</span>}
-            {fetching.status === 'idle' && state.fetchedAt != null && (
-              <span className="cap">
-                <span className="n">{stamp(state.fetchedAt)}</span>
-                {state.yday != null && state.yday > 0 && (
-                  <>
-                    {' · 어제 평균 '}
-                    <span className="n">{comma(state.yday)}</span>
-                  </>
-                )}
-              </span>
-            )}
-            {fetching.status === 'idle' && state.fetchedAt == null && !apiKey && <span className="cap">API 키를 넣으면 불러옵니다</span>}
-          </div>
-        </div>
-
-        <div className="sec">
-          <h2>
-            <Hint label="획득량">
-              <p>생명의 기운을 태운 만큼과 그동안 얻은 생명의 결정 수. 1회 · 물약 1개 · 게이지 한 줄, 어느 단위로 적어도 된다.</p>
-              <p>
-                처음 값 <b className="n">10,000 → 1,700</b>은 채광 실측(2026-12-31)이다. 벌목 · 낚시는 더 낮게 나온다는 보고가 있다.
-              </p>
-            </Hint>
-            {/* 늘 그려 둔다 — 고칠 때 생겼다 사라지면 줄 높이가 흔들린다 */}
-            <button type="button" className="btn sm end" disabled={defaulted} onClick={() => set({ ...YIELD_DEFAULT })}>
-              처음 값
-            </button>
-          </h2>
-          <div className="line">
-            <span className="lbl">생명의 기운</span>
-            <NumInput className="wide" label="태운 생명의 기운" value={input.energy} min={0} integer onChange={(value) => set({ energy: value ?? 0 })} />
-            <span className="lbl">→</span>
-            <span className="lbl">생명의 결정</span>
-            <button type="button" className="btn sm ic n" aria-label={`결정 ${YIELD_STEP}개 줄이기`} title={`${MINUS}${YIELD_STEP}`} disabled={input.crystals <= 0} onClick={() => set({ crystals: Math.max(0, input.crystals - YIELD_STEP) })}>
-              {MINUS}
-            </button>
-            <NumInput className="wide" label="얻은 생명의 결정" value={input.crystals} min={0} onChange={(value) => set({ crystals: value ?? 0 })} />
-            <button type="button" className="btn sm ic n" aria-label={`결정 ${YIELD_STEP}개 늘리기`} title={`+${YIELD_STEP}`} onClick={() => set({ crystals: input.crystals + YIELD_STEP })}>
-              +
-            </button>
-          </div>
-        </div>
-
-        <div className="sec">
-          <h2>
-            <Hint label="API 키">
-              <p>로스트아크 개발자 센터(developer-lostark.game.onstove.com)에서 받는 키. 생명의 결정의 거래소 최저가를 불러오는 데 쓴다.</p>
-              <p>이 브라우저에만 저장하고, 로스트아크 서버로만 보낸다.</p>
-            </Hint>
-          </h2>
-          {draft == null ? (
-            <div className="line">
-              <span className={apiKey ? 'pos' : 'lbl'}>{apiKey ? '등록됨' : '없음'}</span>
-              <button type="button" className="btn sm" onClick={() => setDraft('')}>
-                {apiKey ? '바꾸기' : '넣기'}
-              </button>
-              {apiKey && (
-                <button
-                  type="button"
-                  className="btn sm"
-                  onClick={() => {
-                    saveApiKey('');
-                    setApiKey('');
-                    setFetching({ status: 'idle' });
-                  }}
-                >
-                  지우기
-                </button>
+    <div className={active ? 'life' : 'life off'}>
+      <div className="cap-row">
+        <h2>시세 · 획득량</h2>
+        <span className="cap">
+          <i className="swatch" />
+          바꿀 수 있는 칸
+        </span>
+      </div>
+      <div className="grid-box">
+        <table className="grid-in">
+          <colgroup>
+            <col className="c-name" />
+            <col className="c-from" />
+            <col className="c-arrow" />
+            <col className="c-to" />
+            <col />
+          </colgroup>
+          <tbody>
+            <tr>
+              <th>크리스탈</th>
+              <td colSpan={2}>
+                <span className="n">100</span>개
+              </td>
+              <td className="in">
+                <label className="cell">
+                  <CellInput label="크리스탈 100개의 골드 값" value={input.crystalGold} onChange={(value) => set({ crystalGold: value })} />
+                </label>
+              </td>
+              <td className="note">화폐 거래소 구매가 · 직접 입력</td>
+            </tr>
+            <tr>
+              <th>생명의 결정</th>
+              <td colSpan={2}>
+                <span className="n">100</span>개
+              </td>
+              <td className="in">
+                <label className="cell">
+                  <CellInput label="생명의 결정 100개의 골드 값" value={input.crystalPrice} onChange={editPrice} />
+                </label>
+              </td>
+              <td className="note">
+                <div className="note-l">
+                  <span className="source">{source}</span>
+                  <button
+                    type="button"
+                    className="btn sm"
+                    disabled={!apiKey}
+                    onClick={() => {
+                      if (fetching.status !== 'busy') void refresh(apiKey);
+                    }}
+                  >
+                    새로고침
+                  </button>
+                  {fetching.status === 'fail' ? (
+                    <span className="warn-t" role="status">
+                      {ERRORS[fetching.kind]}
+                    </span>
+                  ) : (
+                    <span>
+                      수수료 빼고 <span className="n">{comma(net)}</span>
+                      {state.yday != null && state.yday > 0 && (
+                        <>
+                          {' · 어제 평균 '}
+                          <span className="n">{comma(state.yday)}</span>
+                        </>
+                      )}
+                    </span>
+                  )}
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <th>획득량</th>
+              <td className="in">
+                <label className="cell">
+                  <small>생명의 기운</small>
+                  <CellInput label="태운 생명의 기운" value={input.energy} integer onChange={(value) => set({ energy: value })} />
+                </label>
+              </td>
+              <td className="in arrow">→</td>
+              <td className="in">
+                <div className="cell step">
+                  <small>생명의 결정</small>
+                  <button
+                    type="button"
+                    className="btn n"
+                    aria-label={`결정 ${YIELD_STEP}개 줄이기`}
+                    title={`${MINUS}${YIELD_STEP}`}
+                    disabled={input.crystals <= 0}
+                    onClick={() => set({ crystals: Math.max(0, input.crystals - YIELD_STEP) })}
+                  >
+                    {MINUS}
+                  </button>
+                  <CellInput label="얻은 생명의 결정" value={input.crystals} onChange={(value) => set({ crystals: value })} />
+                  <button
+                    type="button"
+                    className="btn n"
+                    aria-label={`결정 ${YIELD_STEP}개 늘리기`}
+                    title={`+${YIELD_STEP}`}
+                    onClick={() => set({ crystals: input.crystals + YIELD_STEP })}
+                  >
+                    +
+                  </button>
+                </div>
+              </td>
+              <td className="note">
+                <div className="note-l">
+                  <span>처음 값 = 채광 실측 · 1회, 물약 1개 단위로 적어도 됨</span>
+                  <button type="button" className="btn sm end" disabled={defaulted} onClick={() => set({ ...YIELD_DEFAULT })}>
+                    처음 값
+                  </button>
+                </div>
+              </td>
+            </tr>
+            <tr>
+              <th>API 키</th>
+              {draft != null ? (
+                <>
+                  <td className="in" colSpan={2}>
+                    <label className="cell">
+                      <input
+                        className="key"
+                        type="password"
+                        aria-label="API 키"
+                        autoComplete="off"
+                        autoFocus
+                        value={draft}
+                        onChange={(event) => setDraft(event.currentTarget.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') commitKey();
+                          if (event.key === 'Escape') setDraft(null);
+                        }}
+                      />
+                    </label>
+                  </td>
+                  <td>
+                    <span className="btns">
+                      <button type="button" className="btn sm" disabled={!cleanKey(draft)} onClick={commitKey}>
+                        저장
+                      </button>
+                      <button type="button" className="btn sm" onClick={() => setDraft(null)}>
+                        취소
+                      </button>
+                    </span>
+                  </td>
+                </>
+              ) : (
+                <>
+                  <td colSpan={2}>{apiKey ? <b className="pos">등록됨</b> : <span className="zero">없음</span>}</td>
+                  <td>
+                    <span className="btns">
+                      <button type="button" className="btn sm" onClick={() => setDraft('')}>
+                        {apiKey ? '바꾸기' : '넣기'}
+                      </button>
+                      {apiKey && (
+                        <button type="button" className="btn sm" onClick={dropKey}>
+                          지우기
+                        </button>
+                      )}
+                    </span>
+                  </td>
+                </>
               )}
-            </div>
-          ) : (
-            <div className="line">
-              <input
-                className="txt life-key"
-                type="password"
-                aria-label="API 키"
-                autoComplete="off"
-                autoFocus
-                value={draft}
-                onChange={(event) => setDraft(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') commitKey();
-                  if (event.key === 'Escape') setDraft(null);
-                }}
-              />
-              <button type="button" className="btn sm key" disabled={!cleanKey(draft)} onClick={commitKey}>
-                저장
-              </button>
-              <button type="button" className="btn sm" onClick={() => setDraft(null)}>
-                취소
-              </button>
-            </div>
-          )}
-        </div>
-      </section>
+              <td className="note">{apiKey ? '이 브라우저에만 저장' : '로스트아크 개발자 센터에서 발급 · 이 브라우저에만 저장'}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
 
-      <section className="life-res">
-        <div className="life-big">
-          <b className="n">{comma(result.earn)}</b>
-          <span>골드</span>
-          <span className="cap">
-            {BUNDLE_COUNT}개 묶음 · 생명의 기운 <span className="n">{comma(BUNDLE_ENERGY)}</span> → 생명의 결정 <span className="n">{comma(result.bundleCrystals)}</span>개
-          </span>
-        </div>
+      <div className="earn">
+        <b className="n">{comma(result.earn)}</b>
+        <span>골드</span>
+        <span className="cap">
+          {BUNDLE_COUNT}개 묶음 = 생명의 기운 <span className="n">{comma(BUNDLE_ENERGY)}</span> → 생명의 결정 <span className="n">{comma(result.bundleCrystals)}</span>개 → 판매 (수수료 제외)
+        </span>
+      </div>
 
-        <table className="life-t">
+      <div className="cap-row near">
+        <h2>{BUNDLE_COUNT}개 묶음 비교</h2>
+        <span className="cap">
+          도약의 정수 {BUNDLE_COUNT}개 <span className="n">{LEAP_BUNDLE_CRYSTAL}</span>크리스탈 = <span className="n">{comma(goldOf(LEAP_BUNDLE_CRYSTAL, input.crystalGold))}</span>골드 · 회복물약 {BUNDLE_COUNT}개{' '}
+          <span className="n">{POTION_BUNDLE_CRYSTAL}</span>크리스탈 = <span className="n">{comma(goldOf(POTION_BUNDLE_CRYSTAL, input.crystalGold))}</span>골드
+        </span>
+      </div>
+      <div className="grid-box">
+        <table className="grid-cmp">
+          <colgroup>
+            <col className="c-energy" />
+            <col className="c-leap" />
+            <col className="c-crystal" />
+            <col className="c-cost" />
+            <col />
+            <col className="c-time" />
+            <col className="c-rate" />
+          </colgroup>
           <thead>
             <tr>
-              <th className="l">생명의 기운</th>
-              <th className="l">도약의 정수</th>
-              <th>크리스탈</th>
-              <th>구매값</th>
-              <th>남는 골드</th>
-              <th>시간</th>
-              <th>
-                <Hint label="시간당 수익">
-                  <p>같은 시간을 캤을 때 남는 골드. 가진 기운을 정수 없이 캘 때가 ×1.00이다.</p>
-                  <p>정수를 쓰면 시간은 절반이 되고, 남는 골드에서 정수값이 빠진다.</p>
-                </Hint>
-              </th>
+              <th>생명의 기운</th>
+              <th>도약의 정수</th>
+              <th className="r">크리스탈</th>
+              <th className="r">구매값</th>
+              <th className="r">남는 골드</th>
+              <th className="r">시간</th>
+              <th className="r">시간당 수익</th>
             </tr>
           </thead>
           <tbody>
             {result.rows.map((row, index) => (
               <tr key={index} className={index === 2 ? 'cut' : undefined}>
                 {!row.leap && (
-                  <th className="l grp" rowSpan={2}>
+                  <th className="grp" rowSpan={2}>
                     {row.potion ? `물약 ${BUNDLE_COUNT}개 구매` : '가진 기운'}
                   </th>
                 )}
-                <th className="l">{row.leap ? `정수 ${BUNDLE_COUNT}개` : '없이'}</th>
-                <td className="n">{row.crystal > 0 ? comma(row.crystal) : '—'}</td>
-                <td className="n">{row.cost > 0 ? gold(-row.cost) : '—'}</td>
-                <td className={`n res ${row.left < 0 ? 'neg' : ''}`}>{gold(row.left)}</td>
-                <td className="n">{row.time * 100}%</td>
+                <th>{row.leap ? `정수 ${BUNDLE_COUNT}개` : '없이'}</th>
+                <td className="r n">{row.crystal > 0 ? comma(row.crystal) : <span className="zero">—</span>}</td>
+                <td className="r n">{row.cost > 0 ? gold(-row.cost) : <span className="zero">—</span>}</td>
+                <td className={`r n res ${row.left < 0 ? 'neg' : ''}`}>{gold(row.left)}</td>
+                <td className="r n">{row.time * 100}%</td>
                 <Rate row={row} />
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
 
-        <h2 className="life-h">
-          <Hint label="본전 획득량">
-            <p>
-              왼쪽에 적은 생명의 기운 <b className="n">{comma(input.energy)}</b>에 생명의 결정이 이만큼 나오면 본전이다. 이보다 많이 나오면 이득이다.
-            </p>
-            <p>정수는 시간당 수익이 ×1.00이 되는 곳, 물약은 사서 캤을 때 남는 골드가 0이 되는 곳이다.</p>
-          </Hint>
-          <span className="cap">
-            생명의 기운 <span className="n">{comma(input.energy)}</span> 기준
-          </span>
-        </h2>
-        <table className="life-t even">
+      <div className="cap-row">
+        <h2>본전 획득량</h2>
+        <span className="cap">
+          생명의 기운 <span className="n">{comma(input.energy)}</span> 기준
+        </span>
+      </div>
+      <div className="grid-box">
+        <table className="grid-even">
+          <colgroup>
+            <col />
+            <col className="c-even" />
+            <col className="c-even" />
+            <col className="c-gap" />
+          </colgroup>
           <thead>
             <tr>
-              <th className="l" />
-              <th>본전</th>
-              <th>지금 획득량</th>
-              <th>차이</th>
+              <th />
+              <th className="r">본전</th>
+              <th className="r">지금 획득량</th>
+              <th className="r">차이</th>
             </tr>
           </thead>
           <tbody>
-            <Even label="도약의 정수" value={result.even.leap} now={input.crystals} />
-            <Even label="물약 구매" value={result.even.potion} now={input.crystals} />
+            <Even label="도약의 정수 · 시간당 수익 ×1.00" value={result.even.leap} now={input.crystals} />
+            <Even label="물약 구매 · 남는 골드 0" value={result.even.potion} now={input.crystals} />
           </tbody>
         </table>
+      </div>
 
-        <p className="cap life-foot">
-          물약 · 정수 1개 = 생명의 기운 <span className="n">{comma(ITEM_ENERGY)}</span> · 거래소 수수료 5% · 로아샵 주간 물약 묶음 {POTION_WEEKLY}회 · 정수 묶음 {LEAP_WEEKLY}회
-        </p>
-      </section>
+      <p className="cap foot">
+        물약 · 정수 1개 = 생명의 기운 <span className="n">{comma(ITEM_ENERGY)}</span> · 거래소 수수료 5% · 로아샵 주간 물약 묶음 {POTION_WEEKLY}회 · 정수 묶음 {LEAP_WEEKLY}회
+      </p>
     </div>
   );
 }
 
+/** 칠한 칸 안의 숫자 칸 — 칸 전체가 입력이다. 자릿수 쉼표를 붙여 보이고, 치는 동안에는 친 글자를 그대로 둔다. */
+function CellInput({ value, onChange, label, integer = false }: { value: number; onChange: (value: number) => void; label: string; integer?: boolean }) {
+  const [text, setText] = useState<string | null>(null);
+  const shown = value.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+  return (
+    <input
+      className="n"
+      type="text"
+      inputMode="decimal"
+      aria-label={label}
+      value={text ?? shown}
+      onFocus={(event) => {
+        setText(shown);
+        event.currentTarget.select();
+      }}
+      onBlur={() => setText(null)}
+      onChange={(event) => {
+        const next = event.currentTarget.value;
+        setText(next);
+        const parsed = Number(next.replace(/,/g, '').trim());
+        if (Number.isFinite(parsed)) onChange(Math.max(0, integer ? Math.round(parsed) : parsed));
+      }}
+    />
+  );
+}
+
 function Rate({ row }: { row: LifeRow }) {
-  if (row.rate == null) return <td className="n zero">—</td>;
-  if (row.left < 0) return <td className="res neg">적자</td>;
-  const text = `×${row.rate.toFixed(2)}`;
+  if (row.rate == null) return <td className="r n zero">—</td>;
+  if (row.left < 0) return <td className="r res neg">적자</td>;
+  const text = row.rate.toFixed(2);
   // 기준 줄(×1.00)과 그보다 낮은 값은 색을 입히지 않는다 — 금색은 오를 때만.
-  return <td className={`n res ${Number(row.rate.toFixed(2)) > 1 ? 'pos' : ''}`}>{text}</td>;
+  return <td className={`r n res ${Number(text) > 1 ? 'pos' : ''}`}>×{text}</td>;
 }
 
 function Even({ label, value, now }: { label: string; value: number | null; now: number }) {
-  if (value == null) {
-    return (
-      <tr>
-        <th className="l">{label}</th>
-        <td className="n zero" colSpan={3}>
-          —
-        </td>
-      </tr>
-    );
-  }
-  const even = Math.round(value);
-  const gap = Math.round(now) - even;
+  const even = value == null ? null : Math.round(value);
+  const gap = even == null ? 0 : Math.round(now) - even;
   return (
     <tr>
-      <th className="l">{label}</th>
-      <td className="n res">{comma(even)}개</td>
-      <td className="n">{comma(now)}개</td>
-      <td className={`n res ${gap > 0 ? 'pos' : gap < 0 ? 'neg' : 'zero'}`}>{gap > 0 ? `+${comma(gap)}` : gold(gap)}</td>
+      <th>{label}</th>
+      <td className="r n res">{even == null ? <span className="zero">—</span> : `${comma(even)}개`}</td>
+      <td className="r n">{comma(now)}개</td>
+      <td className={`r n res ${gap > 0 ? 'pos' : gap < 0 ? 'neg' : 'zero'}`}>{even == null ? '—' : gap > 0 ? `+${comma(gap)}` : gold(gap)}</td>
     </tr>
   );
 }

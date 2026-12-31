@@ -1,113 +1,400 @@
-/* 생활 물약 · 정수 — 룩은 SPEC.md 8장 그대로. 토큰과 단추 · 입력 칸은 styles.css의 것을 쓴다. */
+/* 생활 물약 · 정수 — 격자표(SPEC-life.md 2장). 글꼴 · 테마 · 금색과 주황은 styles.css의 것을 쓰고, 칸을 칠하는 네 색만 더한다. */
 
-/* 시세 표 — 칸 사이를 조금 띄운다 */
-.life-in td,
-.life-in tbody th {
-  padding-top: 5px;
-  padding-bottom: 5px;
+.life {
+  --cell: rgba(0, 0, 0, 0.14);
+  --cell-head: rgba(0, 0, 0, 0.36);
+  --cell-in: rgba(227, 199, 122, 0.22);
+  --grid: rgba(255, 255, 255, 0.16);
+  max-width: 980px;
+  padding-bottom: 56px;
 }
 
-.life-in .cap {
-  margin-left: 10px;
+:root[data-theme='light'] .life {
+  --cell: #fbf8ee;
+  --cell-head: #e9e0c2;
+  --cell-in: #fff0a8;
+  --grid: rgba(110, 90, 40, 0.34);
 }
 
-.life-key {
-  flex: 1;
-  min-width: 0;
-}
-
-/* 결과 */
-.life-res {
-  max-width: 860px;
-  padding: 18px 0 56px;
-}
-
-.life-big {
+/* 표 머리 위의 한 줄 — 왼쪽에 이름, 오른쪽에 기준 */
+.life .cap-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 4px 8px;
-  padding-bottom: 14px;
+  justify-content: space-between;
+  gap: 0 16px;
+  margin: 24px 0 7px;
 }
 
-.life-big b {
-  font-size: 44px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: -0.01em;
+.life .cap-row.near {
+  margin-top: 14px;
 }
 
-.life-big .cap {
-  margin-left: 12px;
+.life .cap-row h2 {
+  margin: 0;
 }
 
-.life-t {
+.life .swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  background: var(--cell-in);
+  border: 1px solid var(--grid);
+}
+
+/* 격자 — 칸의 폭을 못 박아, 값이나 상태가 바뀌어도 줄과 칸이 안 움직인다. 화면이 좁으면 표만 옆으로 스크롤한다. */
+.life .grid-box {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.life table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
-  border-top: 1px solid var(--line-strong);
-  font-size: 14.5px;
   white-space: nowrap;
 }
 
-.life-t th,
-.life-t td {
-  padding: 8px 10px;
-  text-align: right;
-  border-bottom: 1px solid var(--line);
+.life th,
+.life td {
+  height: 42px;
+  padding: 0 12px;
+  text-align: left;
+  background: var(--cell);
+  border: 1px solid var(--grid);
 }
 
-.life-t thead th {
-  padding: 6px 10px;
+.life th {
   font-size: 12.5px;
-  font-weight: 500;
-  color: var(--ink3);
-  border-bottom-color: var(--line-strong);
+  font-weight: 600;
+  color: var(--ink2);
+  background: var(--cell-head);
 }
 
-.life-t tbody th {
-  font-size: 13.5px;
-  font-weight: 500;
+.life thead th {
+  height: 36px;
+}
+
+.life .r {
+  text-align: right;
+}
+
+.life .res {
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* 시세 · 획득량 */
+.life .grid-in {
+  min-width: 940px;
+}
+
+.life .c-name {
+  width: 128px;
+}
+
+.life .c-from {
+  width: 176px;
+}
+
+.life .c-arrow {
+  width: 30px;
+}
+
+.life .c-to {
+  width: 214px;
+}
+
+.life .note {
+  font-size: 12.5px;
   color: var(--ink2);
 }
 
-.life-t .l {
+.life .note-l {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.life .source {
+  flex: none;
+  width: 104px;
+}
+
+.life .btns {
+  display: flex;
+  gap: 4px;
+}
+
+/* 바꿀 수 있는 칸 — 칸 전체가 입력이다 */
+.life td.in {
+  padding: 0;
+  background: var(--cell-in);
+}
+
+.life td.arrow {
+  color: var(--ink2);
+  text-align: center;
+}
+
+.life .cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 41px;
+  padding: 0 12px;
+  cursor: text;
+}
+
+.life .cell small {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--ink2);
+}
+
+.life .cell input {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  height: 100%;
+  padding: 0;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: right;
+  background: none;
+  border: 0;
+  outline: 0;
+}
+
+.life .cell input.key {
+  font-weight: 400;
   text-align: left;
 }
 
-/* 표의 왼쪽 끝은 구획 머리와 줄을 맞춘다. 묶인 둘째 줄의 첫 칸(정수)은 표의 첫 칸이 아니라 그대로 둔다. */
-.life-t thead th:first-child,
-.life-t .grp,
-.life-t.even tbody th {
-  padding-left: 0;
+.life td.in:has(input:focus) {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
+.life .step {
+  gap: 0;
+  cursor: default;
+}
+
+.life .step small {
+  margin-right: auto;
+}
+
+.life .step input {
+  flex: 0 0 62px;
+  padding-right: 9px;
+}
+
+.life .step .btn {
+  flex: none;
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  font-size: 15px;
+  line-height: 1;
+}
+
+/* 한 묶음을 판 돈 */
+.life .earn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-top: 24px;
+  font-weight: 600;
+}
+
+.life .earn b {
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.life .earn .cap {
+  margin-left: 8px;
+  font-size: 15px;
+  font-weight: 400;
+}
+
+/* 10개 묶음 비교 */
+.life .grid-cmp {
+  min-width: 850px;
+}
+
+.life .c-energy {
+  width: 150px;
+}
+
+.life .c-leap {
+  width: 118px;
+}
+
+.life .c-crystal {
+  width: 104px;
+}
+
+.life .c-cost {
+  width: 124px;
+}
+
+.life .c-time {
+  width: 96px;
+}
+
+.life .c-rate {
+  width: 128px;
 }
 
 /* 두 줄을 묶는 이름 — 가진 기운 · 물약 구매 */
-.life-t .grp {
-  font-size: 14.5px;
-  font-weight: 600;
+.life .grp {
+  font-size: 14px;
   color: var(--ink);
-  vertical-align: top;
+  background: var(--cell);
 }
 
-/* 가진 기운과 물약 구매 사이 */
-.life-t tr.cut th,
-.life-t tr.cut td {
-  border-top: 1px solid var(--line-strong);
+.life tr.cut > * {
+  border-top: 2px solid var(--line-strong);
 }
 
-.life-t .res {
-  font-size: 16px;
-  font-weight: 600;
+/* 본전 획득량 */
+.life .grid-even {
+  max-width: 640px;
+  min-width: 560px;
 }
 
-.life-t.even {
-  max-width: 560px;
+.life .c-even {
+  width: 120px;
 }
 
-.life-h {
-  margin: 30px 0 8px;
+.life .c-gap {
+  width: 110px;
 }
 
-.life-foot {
-  margin: 18px 0 0;
+.life .foot {
+  margin: 16px 0 0;
+}
+
+/* 비교표를 스크롤 없이 다 보이게 — 칸을 조금씩 줄인다 */
+@media (max-width: 900px) {
+  .life .grid-cmp {
+    min-width: 690px;
+  }
+
+  .life .c-energy {
+    width: 124px;
+  }
+
+  .life .c-leap,
+  .life .c-crystal {
+    width: 90px;
+  }
+
+  .life .c-cost {
+    width: 96px;
+  }
+
+  .life .c-time {
+    width: 70px;
+  }
+
+  .life .c-rate {
+    width: 104px;
+  }
+}
+
+/* 휴대폰 — 입력 칸까지는 스크롤 없이 보이게 앞의 네 칸을 화면 폭에 맞춘다. 비고만 옆으로 넘긴다. */
+@media (max-width: 600px) {
+  .life th,
+  .life td {
+    padding: 0 8px;
+  }
+
+  .life .cell {
+    padding: 0 8px;
+  }
+
+  .life .grid-in {
+    min-width: 800px;
+  }
+
+  .life .c-name {
+    width: 76px;
+  }
+
+  .life .c-from {
+    width: 104px;
+  }
+
+  .life .c-arrow {
+    width: 20px;
+  }
+
+  .life .c-to {
+    width: 148px;
+  }
+
+  /* 이름은 숫자 위로 — 한 칸에 나란히 못 든다 */
+  .life .cell:has(small) {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 2px;
+    height: 58px;
+  }
+
+  .life .cell small {
+    flex: 0 0 100%;
+    line-height: 1.2;
+  }
+
+  .life .cell small ~ input {
+    height: 25px;
+  }
+
+  .life .step input {
+    flex: 1;
+  }
+
+  .life .earn .cap {
+    margin-left: 0;
+    font-size: 12.5px;
+  }
+
+  .life .grid-cmp {
+    min-width: 520px;
+  }
+
+  .life .c-energy,
+  .life .c-leap,
+  .life .c-crystal,
+  .life .c-cost,
+  .life .c-rate {
+    width: 74px;
+  }
+
+  .life .c-time {
+    width: 56px;
+  }
+
+  .life .grp {
+    font-size: 13px;
+    white-space: normal;
+  }
+
+  .life .grid-even {
+    min-width: 470px;
+  }
+
+  .life .c-even,
+  .life .c-gap {
+    width: 84px;
+  }
 }
