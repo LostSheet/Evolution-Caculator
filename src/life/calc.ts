@@ -32,34 +32,40 @@ export const YIELD_DEFAULT = { energy: 10000, crystals: 1700 } as const;
 
 export const LIFE_DEFAULT: LifeInput = { crystalGold: 10000, crystalPrice: 586, ...YIELD_DEFAULT };
 
+/**
+ * 같은 시간에 버는 골드 — 같은 처지(기운이 있을 때 · 없을 때)에서 정수를 안 살 때의 몇 배인가.
+ * loss: 남는 골드가 음수라 배수로 못 적는다. null: 결정 값이나 기운이 0이라 셈이 안 된다.
+ */
+export type Pace = number | 'loss' | null;
+
 export interface LifeRow {
-  /** 기운을 물약으로 사는가. 아니면 가진 기운이다(0골드). */
+  /** 물약을 사는가(기운이 없을 때). 아니면 있는 기운을 캔다(0골드). */
   potion: boolean;
-  /** 정수를 쓰는가. */
+  /** 정수를 사는가. */
   leap: boolean;
   /** 드는 크리스탈과 그 골드 값. */
   crystal: number;
   cost: number;
-  /** 결정을 판 돈에서 구매값을 뺀 것. */
+  /** 결정을 판 골드에서 산 값을 뺀 것. */
   left: number;
   /** 캐는 시간 — 정수 없이 캘 때가 1. */
   time: number;
-  /** 같은 시간에 남는 골드 — 가진 기운을 정수 없이 캘 때가 1. 버는 돈이 없으면 null. */
-  rate: number | null;
+  pace: Pace;
 }
 
 export interface LifeResult {
   /** 수수료를 뗀 결정 1개의 값. */
   net: number;
-  /** 한 묶음 몫의 기운으로 얻는 결정 수와 그것을 판 돈. */
+  /** 한 묶음 몫의 기운으로 얻는 결정 수와 그것을 판 골드. */
   bundleCrystals: number;
   earn: number;
+  /** 기운이 있을 때(안 삼 · 정수), 없을 때(물약 · 물약 + 정수) 차례로 넷. */
   rows: LifeRow[];
   /**
-   * 본전 획득량 — 입력한 기운(`energy`)에 결정이 이만큼 나오면 본전이다. 결정 값이 0이면 null.
-   * leap: 정수를 써도 시간당 수익이 그대로(×1.00). potion: 물약을 사서 캐면 남는 골드가 0.
+   * 이득이 되는 선 — 입력한 기운(`energy`)에 결정이 이보다 많이 나와야 이득이다. 결정 값이나 기운이 0이면 null.
+   * leap: 같은 시간에 버는 골드가 1배. potion · both: 산 값을 빼고 남는 골드가 0.
    */
-  even: { leap: number | null; potion: number | null };
+  even: { leap: number | null; potion: number | null; both: number | null };
 }
 
 /** 거래소 수수료 — 묶음 값의 5%, 올림, 적어도 1골드. */
@@ -79,17 +85,22 @@ export function evaluate(input: LifeInput): LifeResult {
   const perEnergy = input.energy > 0 ? Math.max(0, input.crystals) / input.energy : 0;
   const bundleCrystals = BUNDLE_ENERGY * perEnergy;
   const earn = bundleCrystals * net;
+  const countable = input.energy > 0 && net > 0;
 
   const row = (potion: boolean, leap: boolean): LifeRow => {
     const crystal = (potion ? POTION_BUNDLE_CRYSTAL : 0) + (leap ? LEAP_BUNDLE_CRYSTAL : 0);
     const cost = goldOf(crystal, input.crystalGold);
     const left = earn - cost;
     const time = leap ? 0.5 : 1;
-    return { potion, leap, crystal, cost, left, time, rate: earn > 0 ? left / earn / time : null };
+    // 견주는 것은 같은 처지의 정수 없는 줄이다. 물약값이 이미 나간 처지를 공짜 기운과 견주지 않는다.
+    const base = potion ? earn - goldOf(POTION_BUNDLE_CRYSTAL, input.crystalGold) : earn;
+    let pace: Pace = null;
+    if (countable) pace = left < 0 || base <= 0 ? 'loss' : left / time / base;
+    return { potion, leap, crystal, cost, left, time, pace };
   };
 
-  // 한 묶음 몫을 본전으로 만드는 판 돈 → 그만한 결정 수 → 입력한 기운 몫으로.
-  const scale = input.energy > 0 && net > 0 ? input.energy / BUNDLE_ENERGY / net : null;
+  // 한 묶음 몫을 본전으로 만드는 판 골드 → 그만한 결정 수 → 입력한 기운 몫으로.
+  const scale = countable ? input.energy / BUNDLE_ENERGY / net : null;
   const leapCost = goldOf(LEAP_BUNDLE_CRYSTAL, input.crystalGold);
   const potionCost = goldOf(POTION_BUNDLE_CRYSTAL, input.crystalGold);
 
@@ -99,9 +110,10 @@ export function evaluate(input: LifeInput): LifeResult {
     earn,
     rows: [row(false, false), row(false, true), row(true, false), row(true, true)],
     even: {
-      // 정수를 쓰면 시간이 절반이다. 남는 돈이 절반보다 많아야 시간당 수익이 오른다: earn − 정수값 = earn / 2.
+      // 정수를 쓰면 시간이 절반이다. 남는 골드가 절반보다 많아야 같은 시간에 더 번다: earn − 정수값 = earn / 2.
       leap: scale == null ? null : 2 * leapCost * scale,
       potion: scale == null ? null : potionCost * scale,
+      both: scale == null ? null : (potionCost + leapCost) * scale,
     },
   };
 }

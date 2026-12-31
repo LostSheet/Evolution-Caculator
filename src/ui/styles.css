@@ -130,6 +130,17 @@ button:disabled {
   border-bottom: 1px solid var(--line-strong);
 }
 
+/* 설정 단추끼리는 위아래 끝이 같다. 감싼 것이 flex가 아니면 글줄 높이만큼 어긋난다 */
+.top .btn,
+.top .seg {
+  height: 29px;
+}
+
+.key-menu,
+.tools {
+  display: flex;
+}
+
 /* 도구 이름들 — 크기와 자리는 늘 같고, 열린 것만 글자색과 밑줄이 다르다. 밑줄은 머리의 선 위에 겹친다. */
 .tool-nav {
   display: flex;

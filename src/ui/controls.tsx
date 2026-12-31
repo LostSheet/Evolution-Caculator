@@ -187,10 +187,21 @@ const HINT_WIDTH = 320;
 /**
  * 뜻을 물어볼 수 있는 라벨. 밑줄 친 라벨과 `?`를 누르면 바로 아래에 설명이 뜬다.
  *
- * 설명은 늘 깔아 두지 않는다 — 물었을 때만 보인다. 바깥을 누르거나 Esc를 누르거나, 화면이 움직이면(스크롤 · 크기 변경) 닫힌다.
+ * 설명은 늘 깔아 두지 않는다 — 물었을 때만 보인다. 바깥을 누르거나 Esc를 누르거나, 화면이 움직이거나(스크롤 · 크기 변경) 다른 도구로 옮기면 닫힌다.
  * 말풍선은 body에 붙인다: 표 머리처럼 잘리거나 다른 것 밑에 깔리는 자리에서도 온전히 보인다.
  */
-export function Hint({ label, name, children }: { label?: string; /** 라벨 없이 `?`만 둘 때의 이름표. */ name?: string; children: ReactNode }) {
+export function Hint({
+  label,
+  name,
+  width = HINT_WIDTH,
+  children,
+}: {
+  label?: string;
+  /** 라벨 없이 `?`만 둘 때의 이름표. */
+  name?: string;
+  width?: number;
+  children: ReactNode;
+}) {
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -210,12 +221,15 @@ export function Hint({ label, name, children }: { label?: string; /** 라벨 없
     window.addEventListener('pointerdown', onPointer);
     window.addEventListener('keydown', onKey);
     window.addEventListener('resize', close);
+    // 도구를 옮기면 라벨은 가려지는데 말풍선은 body에 있어 혼자 남는다.
+    window.addEventListener('hashchange', close);
     // 안쪽에서 따로 스크롤하는 칸(목록)도 잡으려고 캡처로 듣는다.
     window.addEventListener('scroll', close, true);
     return () => {
       window.removeEventListener('pointerdown', onPointer);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', close);
+      window.removeEventListener('hashchange', close);
       window.removeEventListener('scroll', close, true);
     };
   }, [at]);
@@ -226,7 +240,7 @@ export function Hint({ label, name, children }: { label?: string; /** 라벨 없
       setAt(null);
       return;
     }
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - HINT_WIDTH - 8));
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
     setAt({ left, top: rect.bottom + 6 });
   };
 
@@ -248,7 +262,7 @@ export function Hint({ label, name, children }: { label?: string; /** 라벨 없
       </button>
       {at &&
         createPortal(
-          <div ref={box} id={id} role="note" className="hint-p" style={{ left: at.left, top: at.top, width: HINT_WIDTH }}>
+          <div ref={box} id={id} role="note" className="hint-p" style={{ left: at.left, top: at.top, width }}>
             {children}
           </div>,
           document.body,

@@ -1,17 +1,16 @@
-// 생활 물약 · 정수 — SPEC-life.md 2장. 격자표 한 장: 시세 · 획득량 → 10개 묶음 비교 → 본전 획득량.
+// 생활 물약 · 정수 — SPEC-life.md 2장. 격자표 한 장: 시세 · 획득량 → 10개씩 사면(사는 것마다 한 줄).
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { showKeyMenu, useApiKey } from '../ui/apiKey';
+import { Hint } from '../ui/controls';
 import { comma } from '../ui/format';
 import {
   BUNDLE_COUNT,
   BUNDLE_ENERGY,
   evaluate,
+  FEE_PERCENT,
   feeOf,
-  goldOf,
   ITEM_ENERGY,
-  LEAP_BUNDLE_CRYSTAL,
   LEAP_WEEKLY,
-  POTION_BUNDLE_CRYSTAL,
   POTION_WEEKLY,
   YIELD_DEFAULT,
   type LifeInput,
@@ -46,6 +45,9 @@ const stamp = (at: number): string => {
 
 /** 골드 — 음수에는 진짜 빼기 기호. */
 const gold = (value: number): string => `${value < 0 ? MINUS : ''}${comma(Math.abs(value))}`;
+
+/** 만으로 떨어지면 만으로 — 10,000은 1만, 3,000은 3,000. */
+const units = (value: number): string => (value > 0 && value % 10000 === 0 ? `${comma(value / 10000)}만` : comma(value));
 
 /** active: 이 도구가 열려 있는가. 닫혀 있을 때도 가려진 채 남아 있어, 돌아오면 그대로다. */
 export function LifePage({ active }: { active: boolean }) {
@@ -114,6 +116,7 @@ export function LifePage({ active }: { active: boolean }) {
 
   const { input } = state;
   const result = evaluate(input);
+  const [none, leap, potion, both] = result.rows;
   const net = Math.max(0, input.crystalPrice - feeOf(input.crystalPrice));
   const defaulted = input.energy === YIELD_DEFAULT.energy && input.crystals === YIELD_DEFAULT.crystals;
 
@@ -219,7 +222,26 @@ export function LifePage({ active }: { active: boolean }) {
               </td>
             </tr>
             <tr>
-              <th>획득량</th>
+              <th>
+                <Hint label="획득량" width={340}>
+                  <p>
+                    생명의 기운 <span className="n">{units(input.energy)}</span>에 결정이 이보다 많이 나와야 이득이에요.
+                  </p>
+                  <ul className="life-lines">
+                    <Line value={result.even.leap} now={input.crystals}>
+                      <Pic id="leap" />
+                      정수
+                    </Line>
+                    <Line value={result.even.potion} now={input.crystals}>
+                      <Pic id="potion" />
+                      물약
+                    </Line>
+                    <Line value={result.even.both} now={input.crystals}>
+                      물약 + 정수
+                    </Line>
+                  </ul>
+                </Hint>
+              </th>
               <td className="in">
                 <label className="cell">
                   <small>생명의 기운</small>
@@ -257,8 +279,10 @@ export function LifePage({ active }: { active: boolean }) {
               </td>
               <td className="note">
                 <div className="note-l">
-                  <span>처음 값 = 채광 실측 · 1회, 물약 1개 단위로 적어도 됨</span>
-                  <button type="button" className="btn sm end" disabled={defaulted} onClick={() => set({ ...YIELD_DEFAULT })}>
+                  <span>
+                    처음 값 <span className="n">{comma(YIELD_DEFAULT.crystals)}</span> = 채광 실측
+                  </span>
+                  <button type="button" className="btn sm" disabled={defaulted} onClick={() => set({ ...YIELD_DEFAULT })}>
                     처음 값
                   </button>
                 </div>
@@ -268,128 +292,87 @@ export function LifePage({ active }: { active: boolean }) {
         </table>
       </div>
 
-      <div className="earn">
-        <b className="n">{comma(result.earn)}</b>
-        <span className="unit">
-          <Pic id="gold" />
-          골드
-        </span>
+      <div className="cap-row">
+        <h2>{BUNDLE_COUNT}개씩 사면</h2>
         <span className="cap">
-          {BUNDLE_COUNT}개 묶음 = 생명의 기운 <span className="n">{comma(BUNDLE_ENERGY)}</span> → 생명의 결정 <span className="n">{comma(result.bundleCrystals)}</span>개 → 판매 (수수료 제외)
+          물약 {BUNDLE_COUNT}개 = 정수 {BUNDLE_COUNT}개 = 생명의 기운 <span className="n">{comma(BUNDLE_ENERGY)}</span> 분량
         </span>
       </div>
-
-      <div className="cap-row near">
-        <h2>{BUNDLE_COUNT}개 묶음 비교</h2>
-        <span className="cap">
-          <span className="epic">도약의 정수</span> {BUNDLE_COUNT}개 <span className="n">{LEAP_BUNDLE_CRYSTAL}</span>크리스탈 = <span className="n">{comma(goldOf(LEAP_BUNDLE_CRYSTAL, input.crystalGold))}</span>골드 ·{' '}
-          <span className="rare">회복물약</span> {BUNDLE_COUNT}개 <span className="n">{POTION_BUNDLE_CRYSTAL}</span>크리스탈 = <span className="n">{comma(goldOf(POTION_BUNDLE_CRYSTAL, input.crystalGold))}</span>골드
+      {/* 아래 표의 `결정 판 골드`가 어디서 나온 숫자인지 */}
+      <div className="flow">
+        <span>
+          생명의 기운 <b className="n">{comma(BUNDLE_ENERGY)}</b>을 다 캐면
+        </span>
+        <i>→</i>
+        <span>
+          <Pic id="life-crystal" />
+          생명의 결정 <b className="n">{comma(result.bundleCrystals)}</b>개
+        </span>
+        <i>→</i>
+        <span>
+          거래소에 팔면 <b className="n">{comma(result.earn)}</b>
+          <Pic id="gold" /> <span className="cap">수수료 {FEE_PERCENT}% 뺌</span>
         </span>
       </div>
       <div className="grid-box">
-        <table className="grid-cmp">
+        <table className="grid-buy">
           <colgroup>
-            <col className="c-energy" />
-            <col className="c-leap" />
+            <col className="c-buy" />
             <col className="c-crystal" />
+            <col className="c-earn" />
             <col className="c-cost" />
-            <col />
+            <col className="c-left" />
             <col className="c-time" />
-            <col className="c-rate" />
+            <col />
           </colgroup>
           <thead>
             <tr>
-              <th>생명의 기운</th>
-              <th>도약의 정수</th>
+              <th>사는 것</th>
               <th className="r">
                 <Pic id="crystal" />
                 크리스탈
               </th>
+              <th className="r">결정 판 골드</th>
               <th className="r">
-                <Pic id="gold" />
-                구매값
+                <i className="op n">{MINUS}</i>산 값
               </th>
               <th className="r">
-                <Pic id="gold" />
-                남는 골드
+                <i className="op n">=</i>남는 골드
               </th>
-              <th className="r">시간</th>
-              <th className="r">시간당 수익</th>
+              <th className="r">캐는 시간</th>
+              <th className="r">
+                같은 시간에
+                <br />
+                버는 골드
+              </th>
             </tr>
           </thead>
           <tbody>
-            {result.rows.map((row, index) => (
-              <tr key={index} className={index === 2 ? 'cut' : undefined}>
-                {!row.leap && (
-                  <th className="grp" rowSpan={2}>
-                    {row.potion ? (
-                      <>
-                        <Pic id="potion" />
-                        <span className="rare">물약 {BUNDLE_COUNT}개</span> 구매
-                      </>
-                    ) : (
-                      '가진 기운'
-                    )}
-                  </th>
-                )}
-                <th>
-                  {row.leap ? (
-                    <>
-                      <Pic id="leap" />
-                      <span className="epic">정수 {BUNDLE_COUNT}개</span>
-                    </>
-                  ) : (
-                    '없이'
-                  )}
-                </th>
-                <td className="r n">{row.crystal > 0 ? comma(row.crystal) : <span className="dash">—</span>}</td>
-                <td className="r n minus">{row.cost > 0 ? gold(-row.cost) : <span className="dash">—</span>}</td>
-                <td className={`r n res ${row.left < 0 ? 'minus' : ''}`}>{gold(row.left)}</td>
-                <td className="r n">{row.time * 100}%</td>
-                <Rate row={row} />
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="cap-row">
-        <h2>본전 획득량</h2>
-        <span className="cap">
-          생명의 기운 <span className="n">{comma(input.energy)}</span> 기준
-        </span>
-      </div>
-      <div className="grid-box">
-        <table className="grid-even">
-          <colgroup>
-            <col />
-            <col className="c-even" />
-            <col className="c-even" />
-            <col className="c-gap" />
-          </colgroup>
-          <thead>
-            <tr>
-              <th />
-              <th className="r">본전</th>
-              <th className="r">지금 획득량</th>
-              <th className="r">차이</th>
-            </tr>
-          </thead>
-          <tbody>
-            <Even value={result.even.leap} now={input.crystals}>
+            <Band>기운이 있을 때 — 정수를 쓸까</Band>
+            <Row row={none} earn={result.earn}>
+              안 삼
+            </Row>
+            <Row row={leap} earn={result.earn}>
               <Pic id="leap" />
-              <span className="epic">도약의 정수</span> · 시간당 수익 ×1.00
-            </Even>
-            <Even value={result.even.potion} now={input.crystals}>
+              <span className="epic">정수 {BUNDLE_COUNT}개</span>
+            </Row>
+          </tbody>
+          <tbody>
+            <Band>기운이 없을 때 — 물약을 살까</Band>
+            <Row row={potion} earn={result.earn}>
               <Pic id="potion" />
-              <span className="rare">물약</span> 구매 · 남는 골드 0
-            </Even>
+              <span className="rare">물약 {BUNDLE_COUNT}개</span>
+            </Row>
+            <Row row={both} earn={result.earn}>
+              <Pic id="potion" />
+              <span className="rare">물약</span> + <span className="epic">정수</span> {BUNDLE_COUNT}개씩
+            </Row>
           </tbody>
         </table>
       </div>
 
       <p className="cap foot">
-        물약 · 정수 1개 = 생명의 기운 <span className="n">{comma(ITEM_ENERGY)}</span> · 거래소 수수료 5% · 로아샵 주간 물약 묶음 {POTION_WEEKLY}회 · 정수 묶음 {LEAP_WEEKLY}회
+        물약 · 정수 1개 = 생명의 기운 <span className="n">{comma(ITEM_ENERGY)}</span> · 로아샵 주간 물약 묶음 {POTION_WEEKLY}회 · 정수 묶음 {LEAP_WEEKLY}회
       </p>
     </div>
   );
@@ -426,30 +409,61 @@ function CellInput({ value, onChange, label, integer = false }: { value: number;
   );
 }
 
-function Rate({ row }: { row: LifeRow }) {
-  if (row.rate == null) {
+/** 이득이 되는 선 하나 — 지금 획득량이 넘겼으면 초록, 아니면 빨강. */
+function Line({ value, now, children }: { value: number | null; now: number; children: ReactNode }) {
+  if (value == null) {
     return (
-      <td className="r n">
-        <span className="dash">—</span>
-      </td>
+      <li>
+        {children}
+        <b className="n">—</b>
+      </li>
     );
   }
-  if (row.left < 0) return <td className="r res minus">적자</td>;
-  const text = row.rate.toFixed(2);
-  // 기준 줄(×1.00)과 그보다 낮은 값은 색을 입히지 않는다 — 초록은 오를 때만.
-  return <td className={`r n res ${Number(text) > 1 ? 'plus' : ''}`}>×{text}</td>;
+  return (
+    <li className={now > value ? 'plus' : 'minus'}>
+      {children}
+      {/* "이보다 많이"에 맞게 내림한다 — 1,263.1이면 1,264개부터 이득이다 */}
+      <b className="n">{comma(Math.floor(value))}개</b>
+    </li>
+  );
 }
 
-function Even({ value, now, children }: { value: number | null; now: number; children: ReactNode }) {
-  const even = value == null ? null : Math.round(value);
-  const gap = even == null ? 0 : Math.round(now) - even;
-  const dash = <span className="dash">—</span>;
+/** 표를 가로지르는 띠 — 아래 두 줄의 처지. */
+function Band({ children }: { children: ReactNode }) {
   return (
-    <tr>
-      <th>{children}</th>
-      <td className="r n res">{even == null ? dash : `${comma(even)}개`}</td>
-      <td className="r n">{comma(now)}개</td>
-      <td className={`r n res ${gap > 0 ? 'plus' : gap < 0 ? 'minus' : ''}`}>{even == null ? dash : gap > 0 ? `+${comma(gap)}` : gold(gap)}</td>
+    <tr className="band">
+      <th colSpan={7} scope="rowgroup">
+        {children}
+      </th>
     </tr>
   );
+}
+
+/** 사는 것 하나 — 왼쪽부터 읽으면 식이다: 결정 판 골드 − 산 값 = 남는 골드. */
+function Row({ row, earn, children }: { row: LifeRow; earn: number; children: ReactNode }) {
+  const left = Math.round(row.left);
+  // 물약을 살 때만 부호를 붙인다. 기운이 있을 때는 남는 만큼이 그냥 벌이다.
+  const sign = row.potion && left > 0 ? '+' : '';
+  const tone = left < 0 ? 'minus' : sign ? 'plus' : '';
+  return (
+    <tr>
+      <th scope="row">{children}</th>
+      <td className="r n">{row.crystal > 0 ? comma(row.crystal) : <span className="dash">—</span>}</td>
+      <td className="r n">{comma(earn)}</td>
+      <td className="r n minus">{row.crystal > 0 ? gold(-row.cost) : <span className="dash">—</span>}</td>
+      <td className={`r n res ${tone}`}>
+        {sign}
+        {gold(left)}
+      </td>
+      <td className="r">{row.leap ? '절반' : '그대로'}</td>
+      <PaceCell row={row} />
+    </tr>
+  );
+}
+
+function PaceCell({ row }: { row: LifeRow }) {
+  if (!row.leap) return <td className="r dash">기준</td>;
+  if (row.pace == null) return <td className="r dash">—</td>;
+  if (row.pace === 'loss') return <td className="r res minus">손해</td>;
+  return <td className={`r n res ${row.pace > 1 ? 'plus' : row.pace < 1 ? 'minus' : ''}`}>{row.pace.toFixed(2)}배</td>;
 }
