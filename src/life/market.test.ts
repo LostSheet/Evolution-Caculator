@@ -16,6 +16,10 @@ describe('거래소 결과 고르기', () => {
     expect(pickCrystal([item({ Name: '빛나는 생명의 결정', CurrentMinPrice: 9000 }), item({})])).toEqual({ min: 586, yday: 590.4, bundle: 100 });
   });
 
+  it('이름 끝에 공백이 붙어 와도 찾는다 — 거래소가 실제로 그렇게 준다', () => {
+    expect(pickCrystal([item({ Name: '생명의 결정 ', YDayAvgPrice: 588.4, CurrentMinPrice: 643 })])).toEqual({ min: 643, yday: 588.4, bundle: 100 });
+  });
+
   it('없으면 null', () => {
     expect(pickCrystal([])).toBeNull();
     expect(pickCrystal(null)).toBeNull();

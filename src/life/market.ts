@@ -34,9 +34,12 @@ export function cleanKey(raw: string): string {
   return raw.trim().replace(/^bearer\s+/i, '').trim();
 }
 
-/** 검색 결과에서 이름이 꼭 같은 것을 고른다 — 이름이 겹치는 다른 물건을 집지 않게. */
+/**
+ * 검색 결과에서 이름이 꼭 같은 것을 고른다 — 이름이 겹치는 다른 물건을 집지 않게.
+ * 앞뒤 공백은 떼고 견준다: 거래소가 이 물건의 이름을 `생명의 결정 `(끝에 공백)으로 돌려준다(2027-01-01 확인).
+ */
 export function pickCrystal(items: readonly MarketItem[] | null | undefined): MarketPrice | null {
-  const item = items?.find((entry) => entry.Name === CRYSTAL_NAME && entry.BundleCount > 0 && entry.CurrentMinPrice > 0);
+  const item = items?.find((entry) => entry.Name.trim() === CRYSTAL_NAME && entry.BundleCount > 0 && entry.CurrentMinPrice > 0);
   return item ? { min: item.CurrentMinPrice, yday: item.YDayAvgPrice, bundle: item.BundleCount } : null;
 }
 
