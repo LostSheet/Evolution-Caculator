@@ -50,6 +50,11 @@
   box-sizing: border-box;
 }
 
+/* 가린 것은 display를 따로 준 요소라도 안 보인다 — 열려 있지 않은 도구를 가리는 데 쓴다 */
+[hidden] {
+  display: none !important;
+}
+
 html {
   background: var(--solid);
 }
@@ -115,6 +120,25 @@ button:disabled {
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
+}
+
+/* 도구 이름들 — 열린 것이 제목, 나머지는 작은 링크 */
+.tool-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+}
+
+.tool-nav a {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink3);
+  text-decoration: none;
+}
+
+.tool-nav a:hover {
+  color: var(--gold-t);
 }
 
 .presets {

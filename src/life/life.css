@@ -1,0 +1,113 @@
+/* 생활 물약 · 정수 — 룩은 SPEC.md 8장 그대로. 토큰과 단추 · 입력 칸은 styles.css의 것을 쓴다. */
+
+/* 시세 표 — 칸 사이를 조금 띄운다 */
+.life-in td,
+.life-in tbody th {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+
+.life-in .cap {
+  margin-left: 10px;
+}
+
+.life-key {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 결과 */
+.life-res {
+  max-width: 860px;
+  padding: 18px 0 56px;
+}
+
+.life-big {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  padding-bottom: 14px;
+}
+
+.life-big b {
+  font-size: 44px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.life-big .cap {
+  margin-left: 12px;
+}
+
+.life-t {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--line-strong);
+  font-size: 14.5px;
+  white-space: nowrap;
+}
+
+.life-t th,
+.life-t td {
+  padding: 8px 10px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+
+.life-t thead th {
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink3);
+  border-bottom-color: var(--line-strong);
+}
+
+.life-t tbody th {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--ink2);
+}
+
+.life-t .l {
+  text-align: left;
+}
+
+/* 표의 왼쪽 끝은 구획 머리와 줄을 맞춘다. 묶인 둘째 줄의 첫 칸(정수)은 표의 첫 칸이 아니라 그대로 둔다. */
+.life-t thead th:first-child,
+.life-t .grp,
+.life-t.even tbody th {
+  padding-left: 0;
+}
+
+/* 두 줄을 묶는 이름 — 가진 기운 · 물약 구매 */
+.life-t .grp {
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ink);
+  vertical-align: top;
+}
+
+/* 가진 기운과 물약 구매 사이 */
+.life-t tr.cut th,
+.life-t tr.cut td {
+  border-top: 1px solid var(--line-strong);
+}
+
+.life-t .res {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.life-t.even {
+  max-width: 560px;
+}
+
+.life-h {
+  margin: 30px 0 8px;
+}
+
+.life-foot {
+  margin: 18px 0 0;
+}
